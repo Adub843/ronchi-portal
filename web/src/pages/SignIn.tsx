@@ -12,6 +12,8 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [first, setFirst] = useState(false);
+  // Phone keyboards change what is typed (a capital first letter, a space at the end), so let people see it.
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,14 +52,18 @@ export function SignIn({ onDone }: { onDone: () => void }) {
         </div>
         <div className="field">
           <label htmlFor="si-pass">{first ? t("New password") : t("Password")}</label>
-          <input id="si-pass" name="password" type="password" autoComplete={first ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} minLength={first ? 8 : undefined} maxLength={200} required={first} />
+          <input id="si-pass" name="password" type={show ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete={first ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} minLength={first ? 8 : undefined} maxLength={200} required={first} />
         </div>
         {first && (
           <div className="field">
             <label htmlFor="si-again">{t("New password again")}</label>
-            <input id="si-again" name="password-again" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} maxLength={200} required />
+            <input id="si-again" name="password-again" type={show ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} maxLength={200} required />
           </div>
         )}
+        <label className="row signin-show">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
+          <span>{t("Show password")}</span>
+        </label>
         <button className="btn primary" type="submit" disabled={busy}>
           {busy ? t("Signing in…") : first ? t("Save password and sign in") : t("Sign in")}
         </button>
