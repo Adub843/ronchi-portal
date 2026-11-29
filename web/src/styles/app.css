@@ -768,3 +768,5 @@ nav.side .menu-pop{min-width:200px}
 /* A long name wraps beside its tick box, not under it. */
 .techpick label.row{flex-wrap:nowrap;align-items:flex-start}
 .techpick label.row input{flex:none;margin-top:3px}
+/* On a phone the packing slip and bill of lading scroll sideways inside their sheet instead of widening the page. */
+@media screen and (max-width:700px){.printdoc .paper{overflow-x:auto}.printdoc .paper table.mini{min-width:520px}}
