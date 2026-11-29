@@ -113,11 +113,11 @@ export function JobList({ me, workbook }: { me: Me; workbook: boolean }) {
  */
 export function JobListTabs({ me, on }: { me: Me; on: "jobs" | "workbook" | "billing" }) {
   return (
-    <div className="row cp-tabs" role="tablist">
-      <Link to="/jobs" className={`btn${on === "jobs" ? " primary" : ""}`} aria-current={on === "jobs" ? "page" : undefined}>{t("Jobs")}</Link>
-      <Link to="/jobs/workbook" className={`btn${on === "workbook" ? " primary" : ""}`} aria-current={on === "workbook" ? "page" : undefined}>{t("Work order")}</Link>
-      {can(me, "workbook.billing") && <Link to="/jobs/billing" className={`btn${on === "billing" ? " primary" : ""}`} aria-current={on === "billing" ? "page" : undefined}>{t("Billing from work orders")}</Link>}
-    </div>
+    <nav className="row cp-tabs" aria-label={t("Jobs")}>
+      <Link to="/jobs" className={`btn${on === "jobs" ? " primary" : ""}`} current={on === "jobs"}>{t("Jobs")}</Link>
+      <Link to="/jobs/workbook" className={`btn${on === "workbook" ? " primary" : ""}`} current={on === "workbook"}>{t("Work order")}</Link>
+      {can(me, "workbook.billing") && <Link to="/jobs/billing" className={`btn${on === "billing" ? " primary" : ""}`} current={on === "billing"}>{t("Billing from work orders")}</Link>}
+    </nav>
   );
 }
 
@@ -241,10 +241,10 @@ export function JobPage({ id, me, tab = "job" }: { id: string; me: Me; tab?: "jo
       </PageHead>
       <EmailReport emails={emails} onClose={() => setEmails([])} />
       {data.workbook && (
-        <div className="row cp-tabs no-print" role="tablist">
-          <Link to={`/jobs/${j.id}`} className={`btn${onWo ? "" : " primary"}`} aria-current={onWo ? undefined : "page"}>{t("Schedule")}</Link>
-          <Link to={`/jobs/${j.id}/work-order`} className={`btn${onWo ? " primary" : ""}`} aria-current={onWo ? "page" : undefined}>{t("Work order")}</Link>
-        </div>
+        <nav className="row cp-tabs no-print" aria-label={t("Job")}>
+          <Link to={`/jobs/${j.id}`} className={`btn${onWo ? "" : " primary"}`} current={!onWo}>{t("Schedule")}</Link>
+          <Link to={`/jobs/${j.id}/work-order`} className={`btn${onWo ? " primary" : ""}`} current={onWo}>{t("Work order")}</Link>
+        </nav>
       )}
       {onWo ? <WorkOrderTab job={j} me={me} onFiles={reload} /> : (
       <div className="grid g2">
