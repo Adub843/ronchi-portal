@@ -26,6 +26,15 @@ export function KnowledgeBase({ me }: { me: Me }) {
   const { data, error, reload } = useLoad(() => api(`/kb?${params}`), [params], { live: true });
   const file = useRef<HTMLInputElement>(null);
   const [showFilters, setShowFilters] = useState(false);
+  // Articles come first. Software and setup files sit behind their own tab.
+  const software = can(me, "software.view");
+  const [tab, setTabState] = useState<"articles" | "software">(() => {
+    try { return software && sessionStorage.getItem("kb.tab") === "software" ? "software" : "articles"; } catch { return "articles"; }
+  });
+  function setTab(next: "articles" | "software") {
+    setTabState(next);
+    try { sessionStorage.setItem("kb.tab", next); } catch { /* private window */ }
+  }
 
   function pick(facet: string, value: string) {
     setFilters((f) => {
@@ -80,8 +89,15 @@ export function KnowledgeBase({ me }: { me: Me }) {
         )}
       </div>
 
-      <SoftwareShelf me={me} />
+      {software && (
+        <div className="seg kb-tabs" role="tablist" aria-label={t("Knowledge base")}>
+          <button type="button" role="tab" aria-selected={tab === "articles"} className={tab === "articles" ? "on" : ""} onClick={() => setTab("articles")}>{t("Articles")}</button>
+          <button type="button" role="tab" aria-selected={tab === "software"} className={tab === "software" ? "on" : ""} onClick={() => setTab("software")}>{t("Software and setup files")}</button>
+        </div>
+      )}
 
+      {tab === "software" ? <SoftwareShelf me={me} /> : (
+      <>
       <ErrorNote error={error} />
       {data?.machine && (
         <p className="note-inline kb-found">
@@ -143,6 +159,8 @@ export function KnowledgeBase({ me }: { me: Me }) {
           ))}
         </div>
       </div>
+      </>
+      )}
     </>
   );
 }
