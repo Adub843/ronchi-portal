@@ -22,6 +22,10 @@ const fileHref = (f: FileRow) => f.url ?? `/api/software/files/${encodeURICompon
 
 // ---------- Tiles on the knowledge base page ----------
 
+// The SharePoint loader wrote the same "Kept on Ronchi SharePoint ..." sentence on every package. It says
+// nothing about the package (the tile already ends "on SharePoint"), so it isn't shown (Aaron, 2026-11-28).
+const about = (d: string) => (/^Kept on Ronchi SharePoint/i.test(d.trim()) ? "" : d);
+
 export function SoftwareShelf({ me }: { me: Me }) {
   // No request without the permission: it would only be refused (and counts toward Cloudflare's daily allowance).
   const { data, error, reload } = useLoad<{ packages: Pkg[] }>(() => (can(me, "software.view") ? api("/software") : Promise.resolve({ packages: [] })), []);
@@ -51,7 +55,7 @@ export function SoftwareShelf({ me }: { me: Me }) {
           <button key={p.id} className="sw-tile" onClick={() => setOpen(p)}>
             <span className="sw-tile-ic" aria-hidden="true">⬇</span>
             <span className="sw-tile-name">{p.name}{p.legacy && <span className="pill p-warn">{t("Legacy")}</span>}</span>
-            {p.description && <span className="muted sw-tile-desc">{p.description}</span>}
+            {about(p.description) && <span className="muted sw-tile-desc">{about(p.description)}</span>}
             <span className="muted mono sw-tile-meta">{nFiles(p.files)} · {p.size ? fmtBytes(p.size) : t("on SharePoint")}</span>
           </button>
         ))}
@@ -151,7 +155,7 @@ export function SoftwarePicker({ pkg, onClose }: { pkg: Pkg; onClose: () => void
         <div className="sw-dialog-head">
           <div>
             <h2 id="sw-title">{pkg.name}{pkg.legacy && <span className="pill p-warn">{t("Legacy")}</span>}</h2>
-            {pkg.description && <p className="muted small-note">{pkg.description}</p>}
+            {about(pkg.description) && <p className="muted small-note">{about(pkg.description)}</p>}
           </div>
           <button className="iconbtn" aria-label={t("Close")} disabled={busy()} onClick={onClose}>✕</button>
         </div>
