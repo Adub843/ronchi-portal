@@ -26,6 +26,17 @@ export function KnowledgeBase({ me }: { me: Me }) {
   const { data, error, reload } = useLoad(() => api(`/kb?${params}`), [params], { live: true });
   const file = useRef<HTMLInputElement>(null);
   const [showFilters, setShowFilters] = useState(false);
+  // Software is a tab here, not the first thing on the page (Aaron, 2026-11-28). The tab is kept in the
+  // address (?tab=software) so a link can open it directly.
+  const [tab, setTab] = useState<"articles" | "software">(() => (new URLSearchParams(location.search).get("tab") === "software" ? "software" : "articles"));
+  const showTab = (next: "articles" | "software") => {
+    setTab(next);
+    const url = new URL(location.href);
+    if (next === "software") url.searchParams.set("tab", "software");
+    else url.searchParams.delete("tab");
+    history.replaceState(history.state, "", url);
+  };
+  const softwareTab = can(me, "software.view");
 
   function pick(facet: string, value: string) {
     setFilters((f) => {
@@ -69,6 +80,14 @@ export function KnowledgeBase({ me }: { me: Me }) {
         </form>
       </section>
 
+      {softwareTab && (
+        <div className="row cp-tabs" role="tablist" aria-label={t("Knowledge base")}>
+          <button role="tab" aria-selected={tab === "articles"} className={`btn${tab === "articles" ? " primary" : ""}`} onClick={() => showTab("articles")}>{t("Articles")}</button>
+          <button role="tab" aria-selected={tab === "software"} className={`btn${tab === "software" ? " primary" : ""}`} onClick={() => showTab("software")}>{t("Software")}</button>
+        </div>
+      )}
+
+      {softwareTab && tab === "software" ? <SoftwareShelf me={me} /> : (<>
       <div className="row kb-actions">
         {can(me, "kb.write") && <button className="btn primary" onClick={() => navigate("/kb/new-note")}>{t("Add a quick note")}</button>}
         {can(me, "kb.write") && <button className="btn" onClick={() => navigate("/kb/new")}>{t("New article")}</button>}
@@ -79,8 +98,6 @@ export function KnowledgeBase({ me }: { me: Me }) {
           </>
         )}
       </div>
-
-      <SoftwareShelf me={me} />
 
       <ErrorNote error={error} />
       {data?.machine && (
@@ -143,6 +160,7 @@ export function KnowledgeBase({ me }: { me: Me }) {
           ))}
         </div>
       </div>
+      </>)}
     </>
   );
 }
