@@ -764,4 +764,5 @@ nav.side .menu-pop{min-width:200px}
 .kb-tabs{width:fit-content}
 /* The download arrow sits on the right of the tile, level with its middle (Aaron, 2026-11-28). */
 .sw-tile{position:relative;padding-right:42px}
-.sw-tile-ic{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:18px}
+/* Top right corner of the tile (Aaron, 2026-11-28, circling the spot). */
+.sw-tile-ic{position:absolute;right:14px;top:10px;font-size:18px}
