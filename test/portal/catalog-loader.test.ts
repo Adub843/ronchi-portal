@@ -15,9 +15,12 @@ async function call(path: string, init: { method?: string; body?: BodyInit; key?
   return app.request(`${env.ORIGIN}/api/catalog-loader${path}`, { method: init.method ?? "GET", headers, body: init.body }, { ...env, CATALOG_LOADER_KEY_HASH: hash ?? (await sha256Hex(KEY)) });
 }
 
+// Each call gets the next serial. A random pick out of 800 sometimes gave two tests the same machine
+// (the second create was refused and the test failed, which stopped a deploy on 2026-11-28).
+let nextSerial = 5100;
 async function machineWithSheet() {
   const admin = await person("admin");
-  const serial = `${5100 + Math.floor(Math.random() * 800)}MB`;
+  const serial = `${nextSerial++}MB`;
   const m = await admin.json("/api/machines", { body: { serial, model: "ROTOCAP" } });
   const imp = await admin.json(`/api/catalog/machines/${m.data.id}/import`, { body: { fileName: "x.pdf", pages: 2, sheets: [{ key: "p1", page: 1, title: "Capping head", code: "MB000100", rows: [] }] } });
   return { serial, sheet: imp.data.sheets[0].id as string, admin, machineId: m.data.id as string };
