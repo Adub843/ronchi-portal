@@ -84,7 +84,15 @@ export function App() {
   const [sound, setSoundState] = useState(soundOn);
   // Whole parts of the portal an admin can switch off (Settings). The Ronchi workbook is on unless switched off.
   const install = useInstallPrompt();
-  const [switches, setSwitches] = useState<{ workbook: boolean }>({ workbook: true });
+  // Starts from what this browser saw last, so a switched-off workbook doesn't flash on (and ask the
+  // server for workbook data it then refuses) while the switches load.
+  const [switches, setSwitchesState] = useState<{ workbook: boolean }>(() => {
+    try { return { workbook: localStorage.getItem("switch.workbook") !== "off" }; } catch { return { workbook: true }; }
+  });
+  const setSwitches = (next: { workbook: boolean }) => {
+    setSwitchesState(next);
+    try { localStorage.setItem("switch.workbook", next.workbook ? "on" : "off"); } catch { /* private window */ }
+  };
 
   const refresh = () => api<{ user: Me | null; settings?: Me["settings"] }>("/auth/me").then((r) => setMe(r.user ? { ...r.user, settings: r.settings } : null), () => setMe(null));
   useEffect(() => void refresh(), []);

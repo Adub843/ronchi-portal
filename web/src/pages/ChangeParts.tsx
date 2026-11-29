@@ -46,10 +46,10 @@ const folderOnly = (o: Order) => (o.status ?? "").toLowerCase() === "folder only
 function Tabs({ me, on }: { me: Me; on: "sales" | "orders" }) {
   if (!can(me, "cpsales.view") || !can(me, "orders.view")) return null;
   return (
-    <div className="row cp-tabs" role="tablist">
-      <Link to="/change-parts/sales" className={`btn${on === "sales" ? " primary" : ""}`} aria-current={on === "sales" ? "page" : undefined}>{t("Sales")}</Link>
-      <Link to="/change-parts" className={`btn${on === "orders" ? " primary" : ""}`} aria-current={on === "orders" ? "page" : undefined}>{t("Orders")}</Link>
-    </div>
+    <nav className="row cp-tabs" aria-label={t("Change parts")}>
+      <Link to="/change-parts/sales" className={`btn${on === "sales" ? " primary" : ""}`} current={on === "sales"}>{t("Sales")}</Link>
+      <Link to="/change-parts" className={`btn${on === "orders" ? " primary" : ""}`} current={on === "orders"}>{t("Orders")}</Link>
+    </nav>
   );
 }
 
