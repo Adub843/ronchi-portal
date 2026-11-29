@@ -512,9 +512,10 @@ span.tip{display:inline-flex}
 .sw-shelf h2{margin:0 0 2px;font-size:16px}
 .sw-shelf-head{justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
 .sw-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
-.sw-tile{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;font:inherit;color:var(--ink);background:var(--solid);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:12px 14px;cursor:pointer}
+.sw-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;font:inherit;color:var(--ink);background:var(--solid);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:12px 40px 12px 14px;cursor:pointer}
 .sw-tile:hover,.sw-tile:focus-visible{border-color:var(--accent);box-shadow:var(--shadow)}
-.sw-tile-ic{color:var(--accent);font-weight:700}
+/* The download arrow sits on the right of the tile (Aaron, 2026-11-28). */
+.sw-tile-ic{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--accent);font-weight:700}
 .sw-tile-name{font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .sw-tile-desc{font-size:12.5px;line-height:1.35}
 .sw-tile-meta{font-size:12px}
