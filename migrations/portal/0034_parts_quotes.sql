@@ -5,7 +5,7 @@
 -- portal and contact the customer. No dollar amounts are stored here.
 CREATE TABLE parts_quotes (
   id          TEXT PRIMARY KEY,
-  number      TEXT NOT NULL UNIQUE,             -- PQ-000123
+  number      TEXT NOT NULL UNIQUE,             -- PQ-000123-ABC
   user_id     TEXT NOT NULL REFERENCES users(id),
   title       TEXT NOT NULL,
   customer    TEXT,
@@ -34,3 +34,11 @@ CREATE TABLE parts_quote_lines (
   created_at  TEXT NOT NULL
 );
 CREATE INDEX parts_quote_lines_quote ON parts_quote_lines (quote_id, created_at);
+-- One row per part on a quote: adding the same part again raises its quantity.
+CREATE UNIQUE INDEX parts_quote_lines_code ON parts_quote_lines (quote_id, code);
+
+-- Quote requests go to scheduling (Meagan) from now on. The built-in role gets quotes.manage in code;
+-- this covers a scheduling role whose switches were saved in Settings, which code defaults don't reach.
+UPDATE roles SET perms = json_insert(perms, '$[#]', 'quotes.manage')
+ WHERE id = 'scheduling' AND json_valid(perms)
+   AND NOT EXISTS (SELECT 1 FROM json_each(roles.perms) WHERE value = 'quotes.manage');

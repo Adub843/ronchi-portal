@@ -55,13 +55,17 @@ export function SheetView({
   useEffect(() => {
     if (!ctx) return;
     const close = () => setCtx(null);
+    // Capture phase: drawing numbers stop their pointer events, and the menu must still close.
+    const away = (e: Event) => { if (!(e.target instanceof Element && e.target.closest(".cv-menu"))) close(); };
     const key = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("pointerdown", close);
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("scroll", away, true);
     window.addEventListener("wheel", close, { passive: true });
     window.addEventListener("resize", close);
     window.addEventListener("keydown", key);
     return () => {
-      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("scroll", away, true);
       window.removeEventListener("wheel", close);
       window.removeEventListener("resize", close);
       window.removeEventListener("keydown", key);
@@ -204,7 +208,7 @@ export function SheetView({
       {ctx && menu && (
         <div className="cv-menu" role="menu" aria-label={ctx.row.code}
           style={{ left: Math.max(4, Math.min(ctx.x, window.innerWidth - 230)), top: Math.max(4, Math.min(ctx.y, window.innerHeight - 44 - 38 * menu(ctx.row).length)) }}
-          onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+          onContextMenu={(e) => e.preventDefault()}>
           <span className="cv-menu-head"><b className="mono">{ctx.row.code}</b> {partName(lang, ctx.row)}</span>
           {menu(ctx.row).map((m) => (
             <button key={m.label} type="button" role="menuitem" onClick={() => { setCtx(null); m.run(); }}>{m.label}</button>

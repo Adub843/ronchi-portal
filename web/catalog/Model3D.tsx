@@ -483,6 +483,8 @@ class Engine {
     c.addEventListener("pointermove", (e) => this.pointerMove(e));
     c.addEventListener("pointerup", (e) => this.pointerUp(e));
     c.addEventListener("pointerleave", () => this.setHover(null, null));
+    // Right click belongs to the viewer (pan by dragging, the part menu by clicking), never the browser's menu.
+    c.addEventListener("contextmenu", (e) => e.preventDefault());
     c.addEventListener("dblclick", (e) => {
       const hit = this.hitPart(e);
       if (hit) {

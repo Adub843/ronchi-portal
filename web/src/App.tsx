@@ -25,7 +25,7 @@ import { KbArticle, KnowledgeBase } from "./pages/Knowledge";
 import { People } from "./pages/People";
 import { Catalog } from "./pages/Catalog";
 import { Customers, Quotes } from "./pages/Customers";
-import { QuotePage as PartsQuotePage } from "./pages/PartsQuote";
+import { forgetQuote, QuotePage as PartsQuotePage } from "./pages/PartsQuote";
 import { Settings } from "./pages/Settings";
 import { JobList, JobPage, NewJob } from "./pages/Jobs";
 import { BillingWeek } from "./pages/Workbook";
@@ -120,6 +120,7 @@ export function App() {
   async function signOut() {
     try {
       await api("/auth/logout", { body: {} });
+      forgetQuote();
       refresh();
     } catch (e) {
       toast((e as Error).message);

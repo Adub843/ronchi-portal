@@ -39,8 +39,16 @@ async function loadCurrent() {
     const cur = quotes.find((q: any) => q.current && q.status === "draft");
     set(cur ? (await api(`/parts-quotes/${cur.id}`)).quote : null);
   } catch {
-    set(null);
+    current = null;   // not marked loaded, so the next catalog page tries again
+    listeners.forEach((f) => f());
   }
+}
+
+/** On sign-out: the next person on this screen must not see the last person's draft. */
+export function forgetQuote() {
+  current = null;
+  loaded = false;
+  listeners.forEach((f) => f());
 }
 
 /** "Add to quote": starts a draft when there is none, otherwise adds to the current one. */
@@ -75,7 +83,7 @@ export function AddToQuote({ part }: { part: Parameters<typeof addToQuote>[0] })
 function QuoteBody({ q, onChange, compact }: { q: Quote; onChange: (q: Quote | null) => void; compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ title: q.title, customer: q.customer ?? "", machine: q.machine ?? "", notes: q.notes ?? "" });
-  useEffect(() => setF({ title: q.title, customer: q.customer ?? "", machine: q.machine ?? "", notes: q.notes ?? "" }), [q.id]);
+  useEffect(() => setF({ title: q.title, customer: q.customer ?? "", machine: q.machine ?? "", notes: q.notes ?? "" }), [q.id, q.title, q.customer, q.machine, q.notes]);
   const draft = q.status === "draft" && q.mine;
 
   async function run(fn: () => Promise<{ quote: Quote } | null>) {
