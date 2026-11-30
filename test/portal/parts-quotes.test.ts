@@ -22,6 +22,15 @@ describe("parts quotes", () => {
     expect(c.data.quote.lines).toHaveLength(2);
   });
 
+  it("a quote started from a machine's parts list carries that machine's customer", async () => {
+    const admin = await person("admin");
+    await admin.json("/api/machines", { body: { serial: "5977MB", model: "EXACTA", customer: "Example Bottling" } });
+    const tech = await person("tech");
+    const a = await add(tech, "GF003333", { machine: "5977MB" });
+    expect(a.data.quote.customer).toBe("Example Bottling");
+    expect(a.data.quote.machine).toBe("5977MB");
+  });
+
   it("each login keeps its own drafts until it deletes them", async () => {
     const tech = await person("tech");
     const other = await person("tech");

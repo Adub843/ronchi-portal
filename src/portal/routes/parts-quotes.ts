@@ -117,7 +117,9 @@ partsQuotes.post("/add", async (c) => {
   let cur = await db.prepare("SELECT id FROM parts_quotes WHERE user_id = ? AND status = 'draft' AND current = 1").bind(me.id).first<{ id: string }>();
   let started = false;
   if (!cur) {
-    cur = { id: await create(db, me, { machine }) };
+    // A quote started from a machine's parts list carries that machine's customer.
+    const owner = machine ? await db.prepare("SELECT customer FROM machines WHERE serial = ? COLLATE NOCASE").bind(machine).first<{ customer: string | null }>() : null;
+    cur = { id: await create(db, me, { machine, customer: owner?.customer?.trim() || null }) };
     started = true;
   }
   const at = now();
