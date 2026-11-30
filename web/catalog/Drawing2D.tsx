@@ -14,7 +14,7 @@ const MIN = 0.1;
 const MAX = 12;
 
 export function Drawing2D({
-  src, width, height, balloons, selected, onPick, lang, onPlace, lead, label,
+  src, width, height, balloons, selected, onPick, lang, onPlace, lead, label, onContext,
 }: {
   src: string;
   width: number;
@@ -22,6 +22,7 @@ export function Drawing2D({
   balloons: Balloon[];
   selected: string | null;   // the selected row's position
   onPick: (pos: string) => void;
+  onContext?: (pos: string, x: number, y: number) => void;   // right click on a number
   lang: Lang;
   /** Staff only: a click on the drawing (not on a balloon) adds a balloon here. Fractions of the image. */
   onPlace?: (x: number, y: number) => void;
@@ -165,6 +166,7 @@ export function Drawing2D({
                 aria-pressed={b.pos === selected}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => onPick(b.pos)}
+                onContextMenu={onContext ? (e) => { e.preventDefault(); onContext(b.pos, e.clientX, e.clientY); } : undefined}
               />
             ))}
         </div>

@@ -206,8 +206,9 @@ describe("parts orders", () => {
       const log = await db.prepare("SELECT detail FROM audit_log WHERE action = 'quote.status' AND target = ?").bind(q).first<{ detail: string }>();
       expect(JSON.parse(log!.detail).by).toBe(sales.id);
       expect(log!.detail).not.toContain(sales.name);
-      // Scheduling can make orders but doesn't read quote requests.
-      expect((await (await person("scheduling")).fetch(`/api/parts-orders/from-quote/${q}`, { body: {} })).status).toBe(403);
+      // Someone who doesn't read quote requests can't make an order from one. (Scheduling reads them
+      // since 2026-11-29: customers' quote requests go to Meagan.)
+      expect((await (await person("tech")).fetch(`/api/parts-orders/from-quote/${q}`, { body: {} })).status).toBe(403);
     } finally {
       connectPartsSite(false);
     }

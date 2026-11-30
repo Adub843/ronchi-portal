@@ -95,7 +95,7 @@ export const PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   // Billing (Lola) types the QuickBooks invoice number and needs the prices to bill.
   billing: new Set([...STAFF_BASE, "inventory.prices", "quotes.manage", "workbook.billing", "machinesales.prices", "partsorders.view", "partsorders.edit", "partsorders.prices", "partsorders.reports", "partsorders.export"]),
   // Scheduling (Meagan) also handles parts: she can take orders and track arrivals, without prices.
-  scheduling: new Set([...STAFF_BASE, "inventory.edit", "inventory.adjust", "jobs.schedule", "shipping.edit", "partsorders.view", "partsorders.add", "partsorders.edit", "partsorders.export"]),
+  scheduling: new Set([...STAFF_BASE, "inventory.edit", "inventory.adjust", "jobs.schedule", "shipping.edit", "partsorders.view", "partsorders.add", "partsorders.edit", "partsorders.export", "quotes.manage"]),
   service: new Set([...STAFF_BASE, "inventory.edit", "machines.add", "machines.edit", "boards.moderate", "catalog.edit", "catalog.publish", "customers.manage", "customers.invite", "quotes.manage", "kb.edit_all", "kb.import", "kb.publish", "jobs.schedule", "shipping.edit"]),
   sales: new Set([...STAFF_BASE, "inventory.edit", "inventory.prices", "customers.manage", "customers.invite", "quotes.manage", "cpsales.view", "cpsales.edit", "orders.view", "orders.add", "orders.edit", "orders.remove", "orders.import", "orders.export", "shipping.edit",
     "partsorders.view", "partsorders.add", "partsorders.edit", "partsorders.remove", "partsorders.prices", "partsorders.reports", "partsorders.export",

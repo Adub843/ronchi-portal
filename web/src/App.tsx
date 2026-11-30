@@ -25,6 +25,7 @@ import { KbArticle, KnowledgeBase } from "./pages/Knowledge";
 import { People } from "./pages/People";
 import { Catalog } from "./pages/Catalog";
 import { Customers, Quotes } from "./pages/Customers";
+import { forgetQuote, QuotePage as PartsQuotePage } from "./pages/PartsQuote";
 import { Settings } from "./pages/Settings";
 import { JobList, JobPage, NewJob } from "./pages/Jobs";
 import { BillingWeek } from "./pages/Workbook";
@@ -119,6 +120,7 @@ export function App() {
   async function signOut() {
     try {
       await api("/auth/logout", { body: {} });
+      forgetQuote();
       refresh();
     } catch (e) {
       toast((e as Error).message);
@@ -170,6 +172,7 @@ export function App() {
   else if (section === "/kb") page = <KnowledgeBase me={me} />;
   else if (section === "/catalog") page = <Catalog me={me} path={path} />;
   else if (section === "/customers") page = <Customers me={me} />;
+  else if (/^\/quotes\/staff\/[A-Za-z0-9_-]+$/.test(path)) page = <PartsQuotePage key={path} id={path.slice(14)} me={me} back="/quotes" />;
   else if (section === "/quotes") page = <Quotes key={path} me={me} id={/^\/quotes\/([A-Za-z0-9_-]+)$/.exec(path)?.[1]} />;
   else if (path === "/shipping/new") page = <NewShipment key={path} />;
   else if (/^\/shipping\/[A-Za-z0-9_-]+$/.test(path)) page = <ShipmentPage key={path} id={path.slice(10)} me={me} />;

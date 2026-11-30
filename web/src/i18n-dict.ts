@@ -4,6 +4,7 @@
 import { ADMIN_ES, ADMIN_IT } from "./i18n-admin";
 import { SHIPPING_DYNAMIC, SHIPPING_ES, SHIPPING_IT } from "./i18n-shipping";
 import { SOFTWARE_DYNAMIC, SOFTWARE_ES, SOFTWARE_IT } from "./i18n-software";
+import { PARTS_QUOTES_DYNAMIC, PARTS_QUOTES_ES, PARTS_QUOTES_IT } from "./i18n-parts-quotes";
 import { INVENTORY_DYNAMIC, INVENTORY_ES, INVENTORY_IT } from "./i18n-inventory";
 import { MACHINE_SALES_DYNAMIC, MACHINE_SALES_ES, MACHINE_SALES_IT } from "./i18n-machine-sales";
 import { PARTS_ORDERS_DYNAMIC, PARTS_ORDERS_ES, PARTS_ORDERS_IT } from "./i18n-parts-orders";
@@ -2124,6 +2125,9 @@ DYNAMIC.push("Command center", "Every switch and control for the portal. The por
 Object.assign(ES, SOFTWARE_ES);
 Object.assign(IT, SOFTWARE_IT);
 DYNAMIC.push(...SOFTWARE_DYNAMIC);
+for (const [k, v] of Object.entries(PARTS_QUOTES_ES)) ES[k] ??= v;
+for (const [k, v] of Object.entries(PARTS_QUOTES_IT)) IT[k] ??= v;
+DYNAMIC.push(...PARTS_QUOTES_DYNAMIC);
 Object.assign(ES, WORKBOOK_ES);
 Object.assign(IT, WORKBOOK_IT);
 DYNAMIC.push(...WORKBOOK_DYNAMIC);

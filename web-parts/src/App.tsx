@@ -506,6 +506,7 @@ function Sheet({ id }: { id: string }) {
         subtitle={s.rev ? `${t("Rev.")} ${s.rev}` : undefined}
         tools={<Star kind="sheet" refId={s.id} on={fav.has("sheet", s.id)} onChange={fav.reload} />}
         action={(r) => <QtyCart code={r.code} serial={s.serial} qty={r.qty && r.unit !== "m" ? r.qty : 1} />}
+        menu={(r) => [{ label: t("Add to cart"), run: () => void addToCart(r.code, s.serial, r.qty && r.unit !== "m" ? r.qty : 1) }]}
       />
     </>
   );

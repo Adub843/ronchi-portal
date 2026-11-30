@@ -2,6 +2,7 @@
 // Each customer company sees only the machines listed here. People sign up with a one-time link
 // that staff send them (by email or text); they sign in with a passkey, never a password.
 import { MakePartsOrder } from "./PartsOrders";
+import { StaffQuoteInbox } from "./PartsQuote";
 import { useState } from "react";
 import { api, can, fmtTime, type Me } from "../api";
 import { t } from "../i18n";
@@ -160,14 +161,16 @@ export function Quotes({ id, me }: { id?: string; me?: Me }) {
   if (id) return <QuotePage id={id} me={me} />;
   return (
     <>
-      <PageHead title={t("Quote requests")} sub={t("Parts lists customers sent from the parts site.")} tip="quotes.head">
+      <PageHead title={t("Quote requests")} sub={t("Parts lists sent for quoting, by Ronchi staff from the parts catalog and by customers from the parts site.")} tip="quotes.head">
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t("Show")}>
           <option value="">{t("All")}</option>
           {Object.entries(QUOTE_STATUS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
         </select>
       </PageHead>
       <ErrorNote error={error} />
+      <StaffQuoteInbox />
       <div className="panel tbl">
+        <h2>{t("From customers")}</h2>
         {data && !data.quotes.length && <Empty>{t("No quote requests.")}</Empty>}
         {!!data?.quotes.length && (
           <table>

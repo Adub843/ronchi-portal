@@ -57,7 +57,7 @@ function storeViews(key: string, v: SavedView[]) {
 }
 
 export function Model3D({
-  src, meshMap, selected, onPick, lang, knownCodes, describe, card, fileName = "model", lead, label, parts, onLinked,
+  src, meshMap, selected, onPick, lang, knownCodes, describe, card, fileName = "model", lead, label, parts, onLinked, onContext,
 }: {
   src: string;
   meshMap: Record<string, string>;
@@ -72,6 +72,7 @@ export function Model3D({
   label?: string;                          // shown at the end of the toolbar, like Mario's "Sheet:" name
   parts?: PartRow[];                       // the parts list, to link pieces the CAD file didn't name by part number
   onLinked?: (found: { codes: Set<string>; thumbs: Record<string, string> }) => void; // the parts found in the model, with a small picture of each
+  onContext?: (code: string, x: number, y: number) => void;   // right click on a listed part: the place to open a menu
 }) {
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -99,6 +100,8 @@ export function Model3D({
   const [views, setViews] = useState<SavedView[]>(() => loadViews(viewKey));
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
+  const contextRef = useRef(onContext);
+  contextRef.current = onContext;
   const knownRef = useRef(knownCodes);
   knownRef.current = knownCodes;
   const mapRef = useRef(meshMap);
@@ -118,6 +121,7 @@ export function Model3D({
           else if (!hit) e.clearSel();
           pickRef.current(listed ? hit!.code : null);
         },
+        context: (code, x, y) => contextRef.current?.(code, x, y),
         hover: setHover,
         moved: setMoved,
         windowDone: () => setMode("turn"),
@@ -389,6 +393,7 @@ function ModelTree({ tree, hidden, selected, pickedId, leaves, onToggle, onPick,
 
 interface Events {
   hit: (hit: Picked | null) => void;
+  context: (code: string, x: number, y: number) => void;
   hover: (h: { x: number; y: number; code: string | null; name: string } | null) => void;
   moved: (n: number) => void;
   windowDone: () => void;
@@ -478,6 +483,8 @@ class Engine {
     c.addEventListener("pointermove", (e) => this.pointerMove(e));
     c.addEventListener("pointerup", (e) => this.pointerUp(e));
     c.addEventListener("pointerleave", () => this.setHover(null, null));
+    // Right click belongs to the viewer (pan by dragging, the part menu by clicking), never the browser's menu.
+    c.addEventListener("contextmenu", (e) => e.preventDefault());
     c.addEventListener("dblclick", (e) => {
       const hit = this.hitPart(e);
       if (hit) {
@@ -1011,6 +1018,12 @@ class Engine {
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && e.button === 0) {
       const hit = this.hitPart(e);
       this.on.hit(hit ? this.picked(hit) : null);
+    } else if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && e.button === 2) {
+      // Right click without dragging: pick the part under the pointer and ask for its menu.
+      const hit = this.hitPart(e);
+      if (!hit) return;
+      this.on.hit(this.picked(hit));
+      if (hit.code && this.known.has(hit.code)) this.on.context(hit.code, e.clientX, e.clientY);
     }
   }
   /** After a drag, store each moved part's offset from where explode (or the CAD) would put it. */
