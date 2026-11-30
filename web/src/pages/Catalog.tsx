@@ -8,6 +8,7 @@
 //   /catalog/p/<part code>   one part: names, where it's used, notes
 import { useEffect, useMemo, useState } from "react";
 import { PartSoldBefore } from "./PartsOrders";
+import { AddToQuote, addToQuote, MyQuotes, newQuote, QuoteTray } from "./PartsQuote";
 import { api, apiPut, can, fmtTime, type Me } from "../api";
 import { getLang, t } from "../i18n";
 import { Empty, ErrorNote, Link, PageHead, toast, useLoad, Tip } from "../components/ui";
@@ -27,6 +28,12 @@ import "../../catalog/catalog.css";
 export function Catalog({ me, path }: { me: Me; path: string }) {
   const parts = path.split("?")[0]!.split("/").filter(Boolean);   // catalog, m, <id>, catalog, <section>, <group>
   const [kind, id] = [parts[1], parts[2]];
+  // The Quote button sits on every catalog page, so a part can be added from wherever it is found.
+  return <>{catalogPage(me, path, parts, kind, id)}<QuoteTray /></>;
+}
+
+function catalogPage(me: Me, path: string, parts: string[], kind?: string, id?: string) {
+  if (kind === "quotes") return <MyQuotes key={id ?? "all"} id={id} me={me} />;
   if (kind === "m" && id && parts[3] === "catalog") return <CatalogMachineBrowse key={path} id={id} rest={parts.slice(4)} me={me} />;
   if (kind === "m" && id) return <CatalogMachine key={id} id={id} me={me} />;
   if (kind === "s" && id) return <CatalogSheet key={id} id={id} me={me} />;
@@ -76,6 +83,8 @@ function CatalogHome({ me, customer }: { me: Me; customer?: string }) {
         <input className="panel" style={{ flex: 1, padding: "8px 12px", font: "inherit" }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Machine number, customer, part number or part name")} aria-label={t("Search the catalog")} />
         <button className="btn" type="submit">{t("Search")}</button>
         {can(me, "catalog.edit") && <button type="button" className="btn" aria-expanded={loading} onClick={() => setLoading(!loading)}>{t("Load parts lists")}</button>}
+        <button type="button" className="btn" onClick={() => void newQuote()}>{t("New quote")}</button>
+        <Link to="/catalog/quotes" className="btn">{t("My quotes")}</Link>
       </form>
       {loading && <LoadFiles me={me} machines={all} onDone={() => { setLoading(false); reload(); }} />}
       {query && (
@@ -88,7 +97,7 @@ function CatalogHome({ me, customer }: { me: Me; customer?: string }) {
           )}
           {!!found.data?.results.length && (
             <table>
-              <thead><tr><th>{t("Part number")}</th><th>{t("Description")}</th><th>{t("Machine")}</th><th>{t("Drawing")}</th><th>{t("Qty")}</th></tr></thead>
+              <thead><tr><th>{t("Part number")}</th><th>{t("Description")}</th><th>{t("Machine")}</th><th>{t("Drawing")}</th><th>{t("Qty")}</th><th /></tr></thead>
               <tbody>
                 {found.data.results.map((r: any, i: number) => (
                   <tr key={i}>
@@ -97,6 +106,7 @@ function CatalogHome({ me, customer }: { me: Me; customer?: string }) {
                     <td className="mono"><Link to={`/catalog/m/${r.machine_id}`}>{r.serial}</Link></td>
                     <td><Link to={`/catalog/s/${r.sheet_id}`}>{r.sheet_title}</Link> <span className="muted">· {t("Pos.")} {r.pos}</span></td>
                     <td>{r.qty ?? "–"}</td>
+                    <td><AddToQuote part={{ code: r.code, name: r.name_en || r.name_it, machine: r.serial, sheetId: r.sheet_id, sheetTitle: r.sheet_title }} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -497,6 +507,7 @@ function CatalogSheet({ id, me }: { id: string; me: Me }) {
   const grp = (x: { grp?: string | null; group?: string | null }) => (x.grp ?? x.group ?? "").trim() || "-";
   const siblings = all.filter((x) => x.section === s.section && grp(x) === grp(s)).map((x) => ({ id: x.id, code: x.code, title: x.title }));
   const mm = data.machine;
+  const quotePart = (r: Row) => ({ code: r.code, name: r.name_en || r.name_it, machine: mm.serial, sheetId: id, sheetTitle: [s.code, s.title].filter(Boolean).join(" - ") });
   const base = `/catalog/m/${mm.id}/catalog`;
   const trail = [
     { label: t("All customers"), to: "/catalog" },
@@ -526,6 +537,11 @@ function CatalogSheet({ id, me }: { id: string; me: Me }) {
         siblings={siblings}
         subtitle={[s.titleIt, s.page ? t("Manual page {n}", { n: s.page }) : null].filter(Boolean).join(" · ") || undefined}
         extra={(r: any) => (r.notes ? <span className="cv-tag ct-3d" title={t("Staff notes")}>{t("{n} notes", { n: r.notes })}</span> : null)}
+        action={(r) => <AddToQuote part={quotePart(r)} />}
+        menu={(r) => [
+          { label: t("Add to quote"), run: () => void addToQuote(quotePart(r)) },
+          { label: t("Show where this part is used"), run: () => navigate(`/catalog/p/${enc(r.code)}`) },
+        ]}
         onPlace={placing ? placeBalloon : undefined}
         tools={editor ? (
           <>
@@ -707,6 +723,7 @@ function CatalogPart({ code, me }: { code: string; me: Me }) {
   return (
     <>
       <PageHead title={p.code} sub={[p.name_en, p.name_it].filter(Boolean).join(" · ") || undefined}>
+        <AddToQuote part={{ code: p.code, name: p.name_en || p.name_it }} />
         {can(me, "catalog.edit") && !edit && (
           <button className="btn" onClick={() => setEdit({ nameEn: p.name_en ?? "", nameIt: p.name_it ?? "", maker: p.maker ?? "", makerPn: p.maker_pn ?? "", wear: !!p.wear })}>{t("Edit")}</button>
         )}

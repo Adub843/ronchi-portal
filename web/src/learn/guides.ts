@@ -498,6 +498,19 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
+    id: "parts-quote", area: "catalog", needs: ["catalog.view"],
+    title: T("Start a parts quote from the catalog", "Iniciar una cotización de piezas desde el catálogo", "Iniziare un'offerta ricambi dal catalogo"),
+    summary: T("Collect parts on a draft quote as you find them, then send the list to the people who price it and contact the customer.", "Reúna piezas en un borrador de cotización a medida que las encuentra y luego envíe la lista a quienes ponen los precios y contactan al cliente.", "Raccogli i ricambi in una bozza di offerta man mano che li trovi, poi invia la lista a chi mette i prezzi e contatta il cliente."),
+    steps: [
+      T("Open a parts list in Parts catalog. Right-click a part in the list, on the drawing or on the 3D model and pick Add to quote. On a touch screen, press + Quote beside the part.", "Abra una lista de piezas en Catálogo de piezas. Haga clic derecho en una pieza de la lista, del dibujo o del modelo 3D y elija Añadir a la cotización. En una pantalla táctil, pulse + Cotización junto a la pieza.", "Apri una lista ricambi in Catalogo ricambi. Fai clic destro su un ricambio nella lista, sul disegno o sul modello 3D e scegli Aggiungi all'offerta. Su uno schermo touch, premi + Offerta accanto al ricambio."),
+      T("The first part starts a draft. Every part after that goes to the same draft until you press New quote.", "La primera pieza inicia un borrador. Las siguientes van al mismo borrador hasta que pulse Nueva cotización.", "Il primo ricambio inizia una bozza. I successivi vanno nella stessa bozza finché non premi Nuova offerta."),
+      T("Press Quote at the bottom right to see the draft. Fill in the customer and machine number, and change quantities.", "Pulse Cotización abajo a la derecha para ver el borrador. Complete el cliente y el número de máquina y cambie las cantidades.", "Premi Offerta in basso a destra per vedere la bozza. Compila cliente e numero macchina e cambia le quantità."),
+      T("Press Send for quoting. The list goes to the Quote requests page for the people who handle quotes.", "Pulse Enviar para cotizar. La lista pasa a la página Solicitudes de cotización para quienes atienden las cotizaciones.", "Premi Invia per l'offerta. La lista passa alla pagina Richieste di offerta per chi gestisce le offerte."),
+      T("My quotes, on the Parts catalog home page, keeps every draft until you delete it.", "Mis cotizaciones, en la página de inicio del Catálogo de piezas, guarda cada borrador hasta que lo elimine.", "Le mie offerte, nella pagina iniziale del Catalogo ricambi, conserva ogni bozza finché non la elimini."),
+    ],
+    tip: T("A parts quote never shows a price. Prices are added by the person who quotes it.", "Una cotización de piezas nunca muestra precios. Los añade quien la cotiza.", "Un'offerta ricambi non mostra mai un prezzo. I prezzi li aggiunge chi prepara l'offerta."),
+  },
+  {
     id: "catalog-note", area: "catalog", needs: ["catalog.view"],
     title: T("Leave a staff note on a part", "Dejar una nota del personal en una pieza", "Lasciare una nota del personale su un ricambio"),
     summary: T("Fix tips, what to watch for, where to buy it. Only staff see these; they're never published.", "Consejos de arreglo, qué vigilar, dónde comprarla. Solo el personal las ve; nunca se publican.", "Consigli di riparazione, cosa controllare, dove comprarlo. Le vede solo il personale; non vengono mai pubblicate."),

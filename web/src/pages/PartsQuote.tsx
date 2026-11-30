@@ -54,6 +54,17 @@ export async function addToQuote(part: { code: string; name?: string | null; qty
   }
 }
 
+/** "New quote": a fresh draft that the next parts go to, opened so it can be named. */
+export async function newQuote() {
+  try {
+    const r = await api("/parts-quotes", { body: {} });
+    set(r.quote);
+    navigate(`/catalog/quotes/${r.quote.id}`);
+  } catch (e) {
+    toast((e as Error).message);
+  }
+}
+
 /** The small button beside a part, for touch screens where there is no right click. */
 export function AddToQuote({ part }: { part: Parameters<typeof addToQuote>[0] }) {
   return <button type="button" className="btn small pq-add" title={t("Add to quote")} aria-label={t("Add {code} to the quote", { code: part.code })} onClick={() => void addToQuote(part)}>+ {t("Quote")}</button>;
@@ -187,7 +198,7 @@ export function QuoteTray() {
             : <Empty>{t("No quote started. Right-click a part in a parts list and pick Add to quote.")}</Empty>}
           <div className="row pq-actions">
             <Link to="/catalog/quotes" className="btn small">{t("My quotes")}</Link>
-            <button type="button" className="btn small" onClick={async () => { try { set((await api("/parts-quotes", { body: {} })).quote); } catch (e) { toast((e as Error).message); } }}>{t("New quote")}</button>
+            <button type="button" className="btn small" onClick={() => { setOpen(false); void newQuote(); }}>{t("New quote")}</button>
           </div>
         </aside>
       )}
@@ -205,7 +216,7 @@ export function MyQuotes({ id, me }: { id?: string; me: Me }) {
     <>
       <PageHead title={t("My quotes")} sub={t("Parts quotes you started from the parts catalog. Drafts stay here until you delete them.")}>
         <Link to="/catalog" className="btn">{t("Parts catalog")}</Link>
-        <button type="button" className="btn primary" onClick={async () => { try { const r = await api("/parts-quotes", { body: {} }); set(r.quote); navigate(`/catalog/quotes/${r.quote.id}`); } catch (e) { toast((e as Error).message); } }}>{t("New quote")}</button>
+        <button type="button" className="btn primary" onClick={() => void newQuote()}>{t("New quote")}</button>
       </PageHead>
       <ErrorNote error={error} />
       <div className="panel tbl">

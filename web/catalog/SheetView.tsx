@@ -2,7 +2,7 @@
 // parts lists, find, previous / next), the drawing or 3D model on the left and the parts list on
 // the right, kept in step.
 // Used by the staff catalog and the customer parts site alike.
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { IC } from "./icons";
 import { Drawing2D, type Balloon } from "./Drawing2D";
 import { DrawingTilt } from "./DrawingTilt";
@@ -24,7 +24,7 @@ export interface Sheet {
 }
 
 export function SheetView({
-  sheet, rows, fileUrl, lang, onOpenSheet, partLink, whereUsed, action, extra, version = "", onPlace, siblings, tools, subtitle,
+  sheet, rows, fileUrl, lang, onOpenSheet, partLink, whereUsed, action, extra, version = "", onPlace, siblings, tools, subtitle, menu,
 }: {
   sheet: Sheet;
   rows: Row[];
@@ -41,6 +41,8 @@ export function SheetView({
   siblings?: { id: string; code: string | null; title: string }[];   // the other parts lists in this group
   tools?: ReactNode;      // buttons at the end of the title bar (favorite star, staff tools)
   subtitle?: string;      // shown at the end of the viewer's toolbar (the Italian sheet name)
+  /** Right click on a part (list row, drawing number or 3D piece) opens a menu of these. */
+  menu?: (row: Row) => { label: string; run: () => void }[];
 }) {
   // A list with a 3D model opens on it, as the Ronchi viewer does; the drawing is one click away.
   const [tab, setTab] = useState<"drawing" | "model">(sheet.model ? "model" : "drawing");
@@ -48,6 +50,23 @@ export function SheetView({
   const [find, setFind] = useState("");
   const [sibs, setSibs] = useState(false);
   const row = rows.find((r) => r.id === rowId) ?? null;
+  const [ctx, setCtx] = useState<{ row: Row; x: number; y: number } | null>(null);
+  const openMenu = menu ? (r: Row | undefined, x: number, y: number) => { if (!r) return; setRowId(r.id); setCtx({ row: r, x, y }); } : undefined;
+  useEffect(() => {
+    if (!ctx) return;
+    const close = () => setCtx(null);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("wheel", close, { passive: true });
+    window.addEventListener("resize", close);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("wheel", close);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("keydown", key);
+    };
+  }, [ctx]);
   const balloons = useMemo<Balloon[]>(() => rows.flatMap((r) => r.hotspots.map((h) => ({ ...h, pos: r.pos }))), [rows]);
   const codes = useMemo(() => new Set(rows.map((r) => r.code)), [rows]);
   // What the 3D model holds, known once it has loaded: which parts it shows, and a small picture of each.
@@ -99,6 +118,7 @@ export function SheetView({
               balloons={balloons}
               selected={row?.pos ?? null}
               onPick={(pos) => setRowId(rows.find((r) => r.pos === pos)?.id ?? null)}
+              onContext={openMenu && ((pos, x, y) => openMenu(rows.find((r) => r.pos === pos), x, y))}
               lang={lang}
               lead={lead}
               label={subtitle}
@@ -120,6 +140,7 @@ export function SheetView({
                 knownCodes={codes}
                 parts={parts}
                 onLinked={setFound}
+                onContext={openMenu && ((code, x, y) => openMenu(rows.find((r) => r.code === code), x, y))}
                 lead={lead}
                 label={subtitle}
                 describe={(code) => { const r = rows.find((x) => x.code === code); return r ? partName(lang, r) || null : null; }}
@@ -177,8 +198,19 @@ export function SheetView({
           onShow3D={(r) => { setTab("model"); setRowId(r.id); }}
           has3D={(code) => inModel.has(code)}
           thumb={(code) => found?.thumbs[code]}
+          onContext={openMenu}
         />
       </div>
+      {ctx && menu && (
+        <div className="cv-menu" role="menu" aria-label={ctx.row.code}
+          style={{ left: Math.max(4, Math.min(ctx.x, window.innerWidth - 230)), top: Math.max(4, Math.min(ctx.y, window.innerHeight - 44 - 38 * menu(ctx.row).length)) }}
+          onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+          <span className="cv-menu-head"><b className="mono">{ctx.row.code}</b> {partName(lang, ctx.row)}</span>
+          {menu(ctx.row).map((m) => (
+            <button key={m.label} type="button" role="menuitem" onClick={() => { setCtx(null); m.run(); }}>{m.label}</button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
