@@ -872,6 +872,18 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
+    id: "engineer-kits", area: "inventory", needs: ["inventory.view"],
+    title: T("Keep engineer kits stocked", "Mantener surtidos los kits de ingenieros", "Tenere riforniti i kit degli ingegneri"),
+    summary: T("Each field service engineer's kit has a list of what should be in it, and shows what is missing.", "El kit de cada ingeniero de servicio tiene una lista de lo que debe contener y muestra lo que falta.", "Il kit di ogni ingegnere di assistenza sul campo ha un elenco di ciò che deve contenere e mostra cosa manca."),
+    steps: [
+      T("Open Warehouse, then Inventory, and press Engineer kits at the top.", "Abra Almacén, luego Inventario, y pulse Kits de ingenieros arriba.", "Apri Magazzino, poi Inventario, e premi Kit degli ingegneri in alto."),
+      T("Each kit shows its parts: how many should be in it, how many are in it, how many are missing and how many are on the shelves.", "Cada kit muestra sus piezas: cuántas debe haber, cuántas hay, cuántas faltan y cuántas hay en los estantes.", "Ogni kit mostra i suoi pezzi: quanti devono essercene, quanti ce ne sono, quanti mancano e quanti sono sugli scaffali."),
+      T("If you can move stock, press Restock from the shelves. The portal moves what the shelves have into the kit and tells you what is still short.", "Si puede mover existencias, pulse Reponer desde los estantes. El portal pasa al kit lo que hay en los estantes y le dice qué falta todavía.", "Se puoi spostare la giacenza, premi Rifornisci dagli scaffali. Il portale sposta nel kit ciò che c'è sugli scaffali e ti dice cosa manca ancora."),
+      T("If you can correct stock, press Add a kit to make one, and Change the list to say what belongs in it.", "Si puede corregir existencias, pulse Añadir un kit para crear uno y Cambiar la lista para indicar qué debe contener.", "Se puoi correggere la giacenza, premi Aggiungi un kit per crearne uno e Modifica l'elenco per indicare cosa deve contenere."),
+    ],
+    tip: T("Parts in a kit still count as on hand. To take a part out of a kit, use Taken out on the part's page and pick the kit as the shelf.", "Las piezas de un kit siguen contando como existencias. Para sacar una pieza de un kit, use Sacado en la página de la pieza y elija el kit como estante.", "I pezzi in un kit contano ancora come giacenza. Per togliere un pezzo da un kit, usa Prelevato nella pagina del pezzo e scegli il kit come scaffale."),
+  },
+  {
     id: "count-shelf", area: "inventory", needs: ["inventory.view", "inventory.adjust"],
     title: T("Count a shelf", "Contar un estante", "Contare uno scaffale"),
     summary: T("Check one shelf against the portal and correct what differs in one go.", "Compare un estante con el portal y corrija de una vez lo que difiere.", "Confronta uno scaffale con il portale e correggi in una volta ciò che non corrisponde."),

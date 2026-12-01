@@ -160,6 +160,148 @@ inventory.get("/part/:code/behind", async (c) => {
   return c.json({ holding, arriving, mayOrders, mayShip });
 });
 
+// ---- Engineer kits: a stock location per field service engineer, with a list of what should be in it ----
+
+const MAX_KIT_LINES = 300;
+
+async function loadKit(db: D1Database, id: string): Promise<Row> {
+  const k = await db.prepare("SELECT * FROM stock_kits WHERE id = ? AND removed_at IS NULL").bind(id).first<Row>();
+  if (!k) fail(404, "Not found.");
+  return k;
+}
+
+/** Every kit with its list: how many should be in it, how many are, how many are missing, and how many sit on ordinary shelves. */
+inventory.get("/kits", async (c) => {
+  const u = requirePerm(c, "inventory.view");
+  const db = c.env.DB;
+  if (!(await tables(db, "stock_kits", "stock_kit_items"))) return c.json({ kits: [], people: [] });
+  const [kits, items, people] = await db.batch([
+    db.prepare("SELECT k.id, k.name, k.location, k.user_id, u.name AS person FROM stock_kits k LEFT JOIN users u ON u.id = k.user_id WHERE k.removed_at IS NULL ORDER BY k.name COLLATE NOCASE"),
+    db.prepare(
+      `SELECT ki.kit_id, ki.part_code, ki.qty AS should, i.description,
+              COALESCE((SELECT l.qty FROM stock_levels l WHERE l.part_code = ki.part_code AND l.location = k.location), 0) AS have,
+              COALESCE((SELECT SUM(l.qty) FROM stock_levels l WHERE l.part_code = ki.part_code
+                         AND l.location NOT IN (SELECT location FROM stock_kits WHERE removed_at IS NULL)), 0) AS on_shelves
+         FROM stock_kit_items ki JOIN stock_kits k ON k.id = ki.kit_id AND k.removed_at IS NULL
+         LEFT JOIN stock_items i ON i.part_code = ki.part_code ORDER BY ki.part_code`,
+    ),
+    // Who a kit can belong to: only sent to people who may set kits up.
+    db.prepare("SELECT id, name FROM users WHERE status = 'active' AND role IN ('tech', 'service') ORDER BY name COLLATE NOCASE"),
+  ]);
+  const by = new Map<string, Row[]>();
+  for (const r of items!.results as Row[]) {
+    const missing = Math.max(Math.round((r.should - r.have) * 1000) / 1000, 0);
+    (by.get(r.kit_id) ?? by.set(r.kit_id, []).get(r.kit_id)!).push({ part_code: r.part_code, description: r.description ?? null, should: r.should, have: r.have, missing, on_shelves: r.on_shelves });
+  }
+  return c.json({
+    kits: (kits!.results as Row[]).map((k) => {
+      const list = by.get(k.id) ?? [];
+      return { ...k, items: list, missing: list.filter((i) => i.missing > 0).length };
+    }),
+    people: has(u, "inventory.adjust") ? people!.results : [],
+  });
+});
+
+inventory.post("/kits", async (c) => {
+  const u = requirePerm(c, "inventory.adjust");
+  const db = c.env.DB;
+  const b = await body(c);
+  let name = text(b.name, 60, "Kit name");
+  let userId: string | null = null;
+  if (b.user_id !== undefined && b.user_id !== null && b.user_id !== "") {
+    const p = typeof b.user_id === "string" ? await db.prepare("SELECT id, name FROM users WHERE id = ? AND status = 'active'").bind(b.user_id).first<{ id: string; name: string }>() : null;
+    if (!p) fail(400, "That person wasn't found.");
+    userId = p.id;
+    name ??= p.name;
+  }
+  if (!name) fail(400, "Pick whose kit it is, or give it a name.");
+  const location = `Kit: ${name}`.slice(0, 60);
+  if (await db.prepare("SELECT 1 FROM stock_kits WHERE location = ? AND removed_at IS NULL").bind(location).first()) fail(409, "There is already a kit with that name.");
+  const id = randomId();
+  await db.prepare("INSERT INTO stock_kits (id, name, location, user_id, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)").bind(id, name, location, userId, now(), u.id).run();
+  await audit(db, { userId: u.id, action: "stock.kit.create", targetType: "stock_kit", targetId: id, detail: { name, location }, ip: c.get("ip") });
+  return c.json({ id, location });
+});
+
+/** Replace a kit's list of what should be in it. */
+inventory.put("/kits/:id", async (c) => {
+  const u = requirePerm(c, "inventory.adjust");
+  const db = c.env.DB;
+  const k = await loadKit(db, c.req.param("id"));
+  const b = await body(c);
+  if (!Array.isArray(b.items) || b.items.length > MAX_KIT_LINES) fail(400, `A kit list can have up to ${MAX_KIT_LINES} parts.`);
+  const want = new Map<string, number>();
+  for (const raw of b.items as Row[]) {
+    const pc = code(raw?.part_code);
+    const qty = num(raw?.qty, "Quantity", { positive: true, max: 100_000 }) ?? fail(400, "Quantity is required.");
+    want.set(pc, (want.get(pc) ?? 0) + qty);
+  }
+  await db.batch([
+    db.prepare("DELETE FROM stock_kit_items WHERE kit_id = ?").bind(k.id),
+    ...[...want].map(([pc, qty]) => db.prepare("INSERT INTO stock_kit_items (kit_id, part_code, qty) VALUES (?, ?, ?)").bind(k.id, pc, qty)),
+  ]);
+  await audit(db, { userId: u.id, action: "stock.kit.list", targetType: "stock_kit", targetId: k.id, detail: { name: k.name, parts: want.size }, ip: c.get("ip") });
+  return c.json({ ok: true, parts: want.size });
+});
+
+/** Stop treating a location as a kit. Whatever is in it stays in stock at that location. */
+inventory.delete("/kits/:id", async (c) => {
+  const u = requirePerm(c, "inventory.adjust");
+  const db = c.env.DB;
+  const k = await loadKit(db, c.req.param("id"));
+  await db.prepare("UPDATE stock_kits SET removed_at = ? WHERE id = ?").bind(now(), k.id).run();
+  await audit(db, { userId: u.id, action: "stock.kit.remove", targetType: "stock_kit", targetId: k.id, detail: { name: k.name }, ip: c.get("ip") });
+  return c.json({ ok: true });
+});
+
+/**
+ * Restock a kit from the ordinary shelves: for each part the kit is short of, move what the shelves have
+ * (the part's usual shelf first, never from another kit) into the kit. Returns what moved and what is still short.
+ */
+inventory.post("/kits/:id/restock", async (c) => {
+  const u = requirePerm(c, "inventory.edit");
+  const db = c.env.DB;
+  const k = await loadKit(db, c.req.param("id"));
+  const { results: short } = await db.prepare(
+    `SELECT ki.part_code, ki.qty - COALESCE((SELECT l.qty FROM stock_levels l WHERE l.part_code = ki.part_code AND l.location = ?), 0) AS missing, i.bin
+       FROM stock_kit_items ki LEFT JOIN stock_items i ON i.part_code = ki.part_code WHERE ki.kit_id = ?`,
+  ).bind(k.location, k.id).all<{ part_code: string; missing: number; bin: string | null }>();
+  const at = now();
+  const stmts: D1PreparedStatement[] = [];
+  const moved: Row[] = [], still: Row[] = [];
+  for (const s of short) {
+    let need = Math.round(s.missing * 1000) / 1000;
+    if (need <= 0) continue;
+    const { results: shelves } = await db.prepare(
+      "SELECT location, qty FROM stock_levels WHERE part_code = ? AND qty > 0 AND location NOT IN (SELECT location FROM stock_kits WHERE removed_at IS NULL) ORDER BY (location = ? COLLATE NOCASE) DESC, qty DESC",
+    ).bind(s.part_code, s.bin ?? "").all<{ location: string; qty: number }>();
+    let got = 0;
+    for (const sh of shelves) {
+      if (need <= 0) break;
+      const take = Math.min(sh.qty, need);
+      const pair = randomId();
+      stmts.push(
+        ...post(db, { part_code: s.part_code, location: sh.location, delta: -take, type: "move", note: `Restock ${k.name}`, pair_id: pair, user: u.id, at }),
+        ...post(db, { part_code: s.part_code, location: k.location, delta: take, type: "move", note: `Restock ${k.name}`, pair_id: pair, user: u.id, at }),
+      );
+      need = Math.round((need - take) * 1000) / 1000;
+      got = Math.round((got + take) * 1000) / 1000;
+    }
+    if (got > 0) moved.push({ part_code: s.part_code, qty: got });
+    if (need > 0) still.push({ part_code: s.part_code, qty: need });
+  }
+  if (stmts.length) {
+    try {
+      await db.batch(stmts);
+    } catch (e) {
+      if (belowZero(e)) fail(409, "Someone else just took that stock. Reload and try again.");
+      throw e;
+    }
+    await audit(db, { userId: u.id, action: "stock.kit.restock", targetType: "stock_kit", targetId: k.id, detail: { name: k.name, moved }, ip: c.get("ip") });
+  }
+  return c.json({ ok: true, moved, still });
+});
+
 /** Statements that add `delta` to one shelf and write the ledger row. The CHECK on stock_levels refuses a shelf below zero. */
 function post(db: D1Database, m: { part_code: string; location: string; delta: number; type: string; reason?: string | null; note?: string | null; pair_id?: string | null; user: string; at: string }) {
   return [

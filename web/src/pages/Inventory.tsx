@@ -48,6 +48,8 @@ export function Inventory({ me }: { me: Me }) {
   const value = prices ? all.reduce((s, i) => s + (i.value ?? 0), 0) : null;
 
   const reorder = view === "reorder" && !q;
+  const [kitsOpen, setKitsOpen] = useState(false);
+  const kits = useLoad<{ kits: Row[]; people: Row[] }>(() => api("/inventory/kits"));
   const [behind, setBehind] = useState<string | null>(null); // "<part>:held" or "<part>:way": the number that is opened on the list
   // Turn the To order list into an order: ticked lines become one expected delivery in Shipping and receiving.
   const mayOrder = can(me, "shipping.edit");
@@ -98,14 +100,19 @@ export function Inventory({ me }: { me: Me }) {
       </PageHead>
       <ErrorNote error={error} />
       {adding && <div className="panel inv-add"><StockMove me={me} only="receive" onDone={() => { setAdding(false); reload(); }} /></div>}
-      <div className={`cp-tiles ${prices ? "six" : "five"}`}>
+      <div className={`cp-tiles ${prices ? "seven" : "six"}`}>
         {tiles.map((x) => (
-          <button key={x.v} type="button" className={`panel cp-tile${view === x.v ? " on" : ""}${x.warn && counts[x.v] ? " warn" : ""}`} aria-pressed={view === x.v} onClick={() => setView(x.v)}>
+          <button key={x.v} type="button" className={`panel cp-tile${view === x.v && !kitsOpen ? " on" : ""}${x.warn && counts[x.v] ? " warn" : ""}`} aria-pressed={view === x.v && !kitsOpen} onClick={() => { setKitsOpen(false); setView(x.v); }}>
             <span className="n">{data ? counts[x.v] : "–"}</span><span className="l">{x.l}</span>
           </button>
         ))}
+        <button type="button" className={`panel cp-tile${kitsOpen ? " on" : ""}${kits.data?.kits.some((k) => k.missing) ? " warn" : ""}`} aria-pressed={kitsOpen} onClick={() => setKitsOpen(!kitsOpen)}>
+          <span className="n">{kits.data ? kits.data.kits.length : "–"}</span><span className="l">{t("Engineer kits")}</span>
+        </button>
         {prices && <div className="panel cp-tile ms-tile"><span className="n">{data ? money(value) : "–"}</span><span className="l">{t("Stock value")}</span></div>}
       </div>
+      {kitsOpen && <Kits me={me} data={kits.data ?? null} error={kits.error} reload={() => { kits.reload(); reload(); }} />}
+      {!kitsOpen && <>
       <div className="row cp-filters">
         <input className="panel" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search part number, description or shelf")} aria-label={t("Search stock")} />
         <button className="btn" onClick={exportCsv} disabled={!shown.length}>{t("Export CSV")}</button>
@@ -177,7 +184,108 @@ export function Inventory({ me }: { me: Me }) {
         )}
         {shown.length > 500 && <p className="muted">{t("Showing the first 500. Search to narrow the list.")}</p>}
       </div>
+      </>}
     </>
+  );
+}
+
+/** Engineer kits: each kit is a stock location with a list of what should be in it, and a restock list of what is missing. */
+function Kits({ me, data, error, reload }: { me: Me; data: { kits: Row[]; people: Row[] } | null; error: unknown; reload: () => void }) {
+  const setUp = can(me, "inventory.adjust"), move = can(me, "inventory.edit");
+  const [adding, setAdding] = useState<{ user_id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; rows: { part_code: string; qty: string }[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function run(work: () => Promise<string | void>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const said = await work();
+      if (said) toast(said);
+      reload();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const add = () => run(async () => {
+    if (!adding) return;
+    await api("/inventory/kits", { body: adding.user_id ? { user_id: adding.user_id } : { name: adding.name } });
+    setAdding(null);
+    return t("Kit added. Now write its list.");
+  });
+  const save = () => run(async () => {
+    if (!editing) return;
+    await api(`/inventory/kits/${enc(editing.id)}`, { method: "PUT", body: { items: editing.rows.filter((r) => r.part_code.trim()).map((r) => ({ part_code: r.part_code, qty: r.qty })) } });
+    setEditing(null);
+    return t("Saved");
+  });
+  const restock = (k: Row) => run(async () => {
+    const r = await api(`/inventory/kits/${enc(k.id)}/restock`, { body: {} });
+    if (!r.moved.length) return t("Nothing on the shelves to move into this kit.");
+    return r.still.length ? t("Parts moved into the kit: {a}. Still short: {b}.", { a: r.moved.length, b: r.still.length }) : t("Parts moved into the kit: {a}. It is complete.", { a: r.moved.length });
+  });
+  const remove = (k: Row) => { if (confirm(t("Stop tracking {name} as a kit? What is in it stays in stock.", { name: k.name }))) run(async () => { await api(`/inventory/kits/${enc(k.id)}`, { method: "DELETE" }); }); };
+  return (
+    <div className="stack inv-kits">
+      <ErrorNote error={error as never} />
+      <div className="panel">
+        <p className="muted" style={{ margin: 0 }}>{t("Each field service engineer's kit is its own stock location with a list of what should be in it. Missing shows what to put back. Parts in a kit still count as on hand.")}</p>
+        {setUp && !adding && <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => setAdding({ user_id: "", name: "" })}>{t("Add a kit")}</button>}
+        {setUp && adding && (
+          <form className="row inv-order" style={{ margin: "10px 0 0" }} onSubmit={(e) => { e.preventDefault(); add(); }}>
+            <label>{t("Whose kit")} <select value={adding.user_id} onChange={(e) => setAdding({ ...adding, user_id: e.target.value })}><option value="">{t("Not one person's")}</option>{(data?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            {!adding.user_id && <label>{t("Kit name")} <input value={adding.name} required maxLength={50} placeholder={t("Van 1, Trade show case…")} onChange={(e) => setAdding({ ...adding, name: e.target.value })} /></label>}
+            <button className="btn primary" type="submit" disabled={busy}>{t("Add the kit")}</button>
+            <button className="btn" type="button" onClick={() => setAdding(null)}>{t("Cancel")}</button>
+          </form>
+        )}
+      </div>
+      {data && !data.kits.length && <div className="panel"><Empty>{t("No kits yet.")}</Empty></div>}
+      {(data?.kits ?? []).map((k) => (
+        <div className="panel tbl" key={k.id}>
+          <div className="row" style={{ justifyContent: "space-between", margin: "0 12px 8px" }}>
+            <h2 style={{ margin: 0 }}>{k.name} {k.missing ? <span className="pill p-acc">{t("Parts short: {n}", { n: k.missing })}</span> : !!k.items.length && <span className="pill p-ok">{t("Complete")}</span>}</h2>
+            <span className="row">
+              {move && !!k.missing && <button type="button" className="btn primary small" disabled={busy} onClick={() => restock(k)}>{t("Restock from the shelves")}</button>}
+              {setUp && editing?.id !== k.id && <button type="button" className="btn small" onClick={() => setEditing({ id: k.id, rows: [...k.items.map((i: Row) => ({ part_code: i.part_code, qty: String(i.should) })), { part_code: "", qty: "1" }] })}>{t("Change the list")}</button>}
+              {setUp && <button type="button" className="btn small" disabled={busy} onClick={() => remove(k)}>{t("Remove kit")}</button>}
+            </span>
+          </div>
+          {editing && editing.id === k.id ? ((ed) => (
+            <form className="stack" style={{ margin: "0 12px 10px", gap: 6 }} onSubmit={(e) => { e.preventDefault(); save(); }}>
+              {ed.rows.map((r, i) => (
+                <div className="row" key={i} style={{ gap: 8 }}>
+                  <input className="mono" value={r.part_code} placeholder={t("Part number")} aria-label={t("Part number")} maxLength={60} onChange={(e) => setEditing({ ...ed, rows: ed.rows.map((x, j) => (j === i ? { ...x, part_code: e.target.value } : x)) })} />
+                  <input type="number" min={0.001} step="any" style={{ width: 90 }} value={r.qty} aria-label={t("How many should be in the kit")} onChange={(e) => setEditing({ ...ed, rows: ed.rows.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)) })} />
+                  <button type="button" className="linkish" onClick={() => setEditing({ ...ed, rows: ed.rows.filter((_, j) => j !== i) })}>{t("Remove")}</button>
+                </div>
+              ))}
+              <div className="row">
+                <button type="button" className="btn small" onClick={() => setEditing({ ...ed, rows: [...ed.rows, { part_code: "", qty: "1" }] })}>{t("Add a part")}</button>
+                <button type="submit" className="btn primary small" disabled={busy}>{t("Save the list")}</button>
+                <button type="button" className="btn small" onClick={() => setEditing(null)}>{t("Cancel")}</button>
+              </div>
+            </form>
+          ))(editing) : !k.items.length ? <Empty>{t("This kit has no list yet.")}</Empty> : (
+            <table className="cp-table">
+              <thead><tr><th>{t("Part number")}</th><th>{t("Description")}</th><th className="num">{t("Should have")}</th><th className="num">{t("In the kit")}</th><th className="num">{t("Missing")}</th><th className="num">{t("On the shelves")}</th></tr></thead>
+              <tbody>
+                {k.items.map((i: Row) => (
+                  <tr key={i.part_code}>
+                    <td className="mono"><Link to={`/inventory/${enc(i.part_code)}`}>{i.part_code}</Link></td>
+                    <td>{i.description ?? "–"}</td>
+                    <td className="num">{n(i.should)}</td><td className="num">{n(i.have)}</td>
+                    <td className="num">{i.missing ? <strong>{n(i.missing)}</strong> : "–"}</td>
+                    <td className="num">{n(i.on_shelves)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 

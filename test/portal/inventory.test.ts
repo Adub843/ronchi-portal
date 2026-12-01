@@ -167,6 +167,45 @@ describe("inventory", () => {
     expect(tech.data.arriving).toHaveLength(1);
   });
 
+  it("an engineer kit is a stock location with a list; restock moves what the shelves have and says what is still short", async () => {
+    const meagan = await person("scheduling");
+    const tech = await person("tech");
+    await meagan.json("/api/inventory/import", { body: { rows: [
+      { part_code: "KIT-A", description: "Fuse 2A", location: "K1", qty: 10 },
+      { part_code: "KIT-B", description: "Sensor", location: "K1", qty: 1 },
+    ] } });
+    // Only people who correct stock set kits up.
+    expect((await tech.json("/api/inventory/kits", { body: { name: "Van 1" } })).status).toBe(403);
+    const made = await meagan.json("/api/inventory/kits", { body: { name: "Van 1" } });
+    expect(made.status).toBe(200);
+    expect(made.data.location).toBe("Kit: Van 1");
+    expect((await meagan.json("/api/inventory/kits", { body: { name: "van 1" } })).status).toBe(409);
+    expect((await meagan.json(`/api/inventory/kits/${made.data.id}`, { method: "PUT", body: { items: [{ part_code: "kit-a", qty: 0 }] } })).status).toBe(400);
+    expect((await meagan.json(`/api/inventory/kits/${made.data.id}`, { method: "PUT", body: { items: [{ part_code: "kit-a", qty: 4 }, { part_code: "KIT-B", qty: 3 }, { part_code: "KIT-C", qty: 2 }] } })).status).toBe(200);
+    const kit = async () => (await tech.json("/api/inventory/kits")).data.kits.find((k: any) => k.id === made.data.id);
+    const before = await kit();
+    expect(before.missing).toBe(3);
+    expect(before.items.map((i: any) => [i.part_code, i.should, i.have, i.missing, i.on_shelves])).toEqual([["KIT-A", 4, 0, 4, 10], ["KIT-B", 3, 0, 3, 1], ["KIT-C", 2, 0, 2, 0]]);
+    expect((await tech.json("/api/inventory/kits")).data.people).toEqual([]);
+    // Restock takes what the shelves have. The tech role may not move stock; scheduling may.
+    expect((await tech.json(`/api/inventory/kits/${made.data.id}/restock`, { body: {} })).status).toBe(403);
+    const r = await meagan.json(`/api/inventory/kits/${made.data.id}/restock`, { body: {} });
+    expect(r.data.moved).toEqual([{ part_code: "KIT-A", qty: 4 }, { part_code: "KIT-B", qty: 1 }]);
+    expect(r.data.still).toEqual([{ part_code: "KIT-B", qty: 2 }, { part_code: "KIT-C", qty: 2 }]);
+    const after = await kit();
+    expect(after.items.map((i: any) => [i.part_code, i.have, i.missing])).toEqual([["KIT-A", 4, 0], ["KIT-B", 1, 2], ["KIT-C", 0, 2]]);
+    // The stock is still counted: on hand is unchanged, and the ledger shows the move into the kit.
+    const a = await item(meagan, "KIT-A");
+    expect(a.item.on_hand).toBe(10);
+    expect(a.levels).toEqual(expect.arrayContaining([{ location: "K1", qty: 6 }, { location: "Kit: Van 1", qty: 4 }]));
+    // A second restock moves nothing more for KIT-A.
+    expect((await meagan.json(`/api/inventory/kits/${made.data.id}/restock`, { body: {} })).data.moved).toEqual([]);
+    // Removing the kit keeps the stock where it is.
+    expect((await meagan.fetch(`/api/inventory/kits/${made.data.id}`, { method: "DELETE" })).status).toBe(200);
+    expect(await kit()).toBeUndefined();
+    expect((await item(meagan, "KIT-A")).item.on_hand).toBe(10);
+  });
+
   it("counts a shelf: what differs is corrected as Counted, what was not counted is left alone", async () => {
     const meagan = await person("scheduling");
     await meagan.json("/api/inventory/import", { body: { rows: [
