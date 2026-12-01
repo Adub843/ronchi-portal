@@ -53,6 +53,20 @@ const WORDS: Record<string, Pair> = {
   "{a} of {b} lessons read": ["{a} de {b} lecciones leídas", "{a} di {b} lezioni lette"],
   "{m} modules, {l} lessons": ["{m} módulos, {l} lecciones", "{m} moduli, {l} lezioni"],
   "{n} questions about this machine's alarms. {p} right answers pass.": ["{n} preguntas sobre las alarmas de esta máquina. Se aprueba con {p} respuestas correctas.", "{n} domande sugli allarmi di questa macchina. Si supera con {p} risposte corrette."],
+  "Customer supervisor name and signature": ["Nombre y firma del supervisor del cliente", "Nome e firma del supervisore del cliente"],
+  "Field service engineer signature": ["Firma del ingeniero de servicio de campo", "Firma dell'ingegnere dell'assistenza sul campo"],
+  "For training the customer's people on site. A sheet of this machine's functions from its manual, with a box to tick for each person. Print it or save it as a PDF and attach it to the service report.": ["Para formar al personal del cliente en sus instalaciones. Una hoja con las funciones de esta máquina según su manual, con una casilla para marcar por persona. Imprímala o guárdela como PDF y adjúntela al informe de servicio.", "Per formare il personale del cliente sul posto. Un foglio con le funzioni di questa macchina dal suo manuale, con una casella da spuntare per ogni persona. Stampalo o salvalo come PDF e allegalo al rapporto di assistenza."],
+  "Open the sheet": ["Abrir la hoja", "Apri il foglio"],
+  "Operator training": ["Formación de operador", "Formazione operatore"],
+  "Other (write in)": ["Otro (escribir)", "Altro (scrivere)"],
+  "Technician training": ["Formación de técnico", "Formazione tecnico"],
+  "The lines come from this machine's own manual. More than {n} people: use a second copy.": ["Las líneas vienen del manual de esta máquina. Más de {n} personas: use una segunda copia.", "Le righe vengono dal manuale di questa macchina. Più di {n} persone: usa una seconda copia."],
+  "This sheet is a document on its own. Nothing is ticked or saved in the portal. Print it or save it as a PDF, fill it in on site and attach it to the service report.": ["Esta hoja es un documento independiente. Nada se marca ni se guarda en el portal. Imprímala o guárdela como PDF, complétela en las instalaciones y adjúntela al informe de servicio.", "Questo foglio è un documento a sé. Nulla viene spuntato o salvato nel portale. Stampalo o salvalo come PDF, compilalo sul posto e allegalo al rapporto di assistenza."],
+  "Trained by (field service engineer)": ["Formado por (ingeniero de servicio de campo)", "Formato da (ingegnere dell'assistenza sul campo)"],
+  "Training checklist": ["Lista de control de formación", "Lista di controllo della formazione"],
+  "Training checklist sheet": ["Hoja de control de formación", "Foglio di controllo della formazione"],
+  "Write each person's name at the top of a column. Tick the box when the person was trained on the line.": ["Escriba el nombre de cada persona en la parte superior de una columna. Marque la casilla cuando la persona haya sido formada en esa línea.", "Scrivi il nome di ogni persona in cima a una colonna. Spunta la casella quando la persona è stata formata su quella riga."],
+  "Signature": ["Firma", "Firma"],
 };
 export const TRAINING_ES: Record<string, string> = Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, v[0]]));
 export const TRAINING_IT: Record<string, string> = Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, v[1]]));
