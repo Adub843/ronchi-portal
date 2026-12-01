@@ -171,7 +171,7 @@ inventory.get("/part/:code", async (c) => {
   if (!i) fail(404, "Not found.");
   const [levels, moves] = await db.batch([
     db.prepare("SELECT location, qty FROM stock_levels WHERE part_code = ? AND qty > 0 ORDER BY location").bind(pc),
-    db.prepare("SELECT m.id, m.at, m.location, m.delta, m.type, m.reason, m.note, m.source_type, m.source_id, m.source_line, u.name AS who FROM stock_moves m LEFT JOIN users u ON u.id = m.user_id WHERE m.part_code = ? ORDER BY m.at DESC, m.rowid DESC LIMIT 300").bind(pc),
+    db.prepare("SELECT m.id, m.at, m.location, m.delta, m.type, m.reason, m.note, m.po_number, m.job_number, m.source_type, m.source_id, m.source_line, u.name AS who FROM stock_moves m LEFT JOIN users u ON u.id = m.user_id WHERE m.part_code = ? ORDER BY m.at DESC, m.rowid DESC LIMIT 300").bind(pc),
   ]);
   const side = await sideTotals(db, pc);
   // Which orders hold it, for people who may see parts orders.
@@ -360,14 +360,14 @@ inventory.post("/kits/:id/restock", async (c) => {
 });
 
 /** Statements that add `delta` to one shelf and write the ledger row. The CHECK on stock_levels refuses a shelf below zero. */
-function post(db: D1Database, m: { part_code: string; location: string; delta: number; type: string; reason?: string | null; note?: string | null; pair_id?: string | null; user: string; at: string }) {
+function post(db: D1Database, m: { part_code: string; location: string; delta: number; type: string; reason?: string | null; note?: string | null; pair_id?: string | null; po_number?: string | null; job_number?: string | null; user: string; at: string }) {
   return [
     // Taking out is an UPDATE: an INSERT of a negative number would trip the CHECK before the shelf's own row is looked at.
     m.delta < 0
       ? db.prepare("UPDATE stock_levels SET qty = ROUND(qty + ?, 3) WHERE part_code = ? AND location = ?").bind(m.delta, m.part_code, m.location)
       : db.prepare("INSERT INTO stock_levels (part_code, location, qty) VALUES (?, ?, ?) ON CONFLICT (part_code, location) DO UPDATE SET qty = ROUND(qty + excluded.qty, 3)").bind(m.part_code, m.location, m.delta),
-    db.prepare("INSERT INTO stock_moves (id, at, part_code, location, delta, type, reason, note, pair_id, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(randomId(), m.at, m.part_code, m.location, m.delta, m.type, m.reason ?? null, m.note ?? null, m.pair_id ?? null, m.user),
+    db.prepare("INSERT INTO stock_moves (id, at, part_code, location, delta, type, reason, note, pair_id, user_id, po_number, job_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(randomId(), m.at, m.part_code, m.location, m.delta, m.type, m.reason ?? null, m.note ?? null, m.pair_id ?? null, m.user, m.po_number ?? null, m.job_number ?? null),
   ];
 }
 
@@ -392,6 +392,10 @@ inventory.post("/move", async (c) => {
   const location = shelf(b.location);
   const note = text(b.note, 500, "Note");
   const reason = text(b.reason, 80, "Reason");
+  // Parts checked out by hand are for a PO or a job (Aaron, 2026-12-01). Scrapping is not a check-out.
+  const po = type === "issue" ? text(b.po_number, 60, "PO number") : null;
+  const job = type === "issue" ? text(b.job_number, 60, "Job number") : null;
+  if (type === "issue" && reason !== "Scrapped" && !po && !job) fail(400, "Type the PO number or the job number these parts are for.");
   const at = now();
   const have = await db.prepare("SELECT qty FROM stock_levels WHERE part_code = ? AND location = ?").bind(pc, location).first<{ qty: number }>();
   const onShelf = have?.qty ?? 0;
@@ -416,8 +420,8 @@ inventory.post("/move", async (c) => {
       stmts.push(...post(db, { part_code: pc, location, delta: -qty, type, note, pair_id: pair, user: u.id, at }), ...post(db, { part_code: pc, location: to, delta: qty, type, note, pair_id: pair, user: u.id, at }));
       detail = { type, from: location, to, qty };
     } else {
-      stmts.push(...post(db, { part_code: pc, location, delta: type === "receive" ? qty : -qty, type, reason, note, user: u.id, at }));
-      detail = { type, location, qty, reason };
+      stmts.push(...post(db, { part_code: pc, location, delta: type === "receive" ? qty : -qty, type, reason, note, po_number: po, job_number: job, user: u.id, at }));
+      detail = { type, location, qty, reason, ...(po ? { po_number: po } : {}), ...(job ? { job_number: job } : {}) };
     }
   }
   try {
