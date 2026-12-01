@@ -6,13 +6,26 @@ import { CARRIERS, FREIGHT_LABEL, KIND_LABEL, MODE_LABEL, PACKAGE_LABEL, PROBLEM
 export const SHIPPING_DYNAMIC = [
   ...Object.values(KIND_LABEL), ...Object.values(STATUS_LABEL), ...Object.values(PROBLEM_LABEL), ...Object.values(PACKAGE_LABEL),
   ...Object.values(FREIGHT_LABEL), ...Object.values(MODE_LABEL), ...CARRIERS.filter((c) => c.freight || !c.url).map((c) => c.name),
-  "Shipping", "To pack", "On the way to customers", "Expected in", "Problems", "Parts on quality hold",
+  "Shipping", "Orders waiting to ship", "To pack", "On the way to customers", "Expected in", "Problems", "Parts on quality hold",
   "Shipping and receiving", "See shipments", "What is going out and coming in, tracking links, and adding photos and papers.",
   "Ship and receive", "Make and change shipments, mark them shipped or delivered, and check deliveries in.",
 ];
 
 const E: [string, string, string][] = [
   // [English, Spanish, Italian]
+  ["Orders waiting to ship", "Pedidos por enviar", "Ordini da spedire"],
+  ["No orders are waiting. Confirmed parts orders and change-part orders show up here until a shipment is made for them.", "No hay pedidos esperando. Los pedidos de repuestos y de cambio de formato confirmados aparecen aquí hasta que se crea su envío.", "Nessun ordine in attesa. Gli ordini confermati di ricambi e cambio formato compaiono qui finché non viene creata la spedizione."],
+  ["Needed by", "Para el", "Entro il"],
+  ["Spare parts, 1 item to send", "Repuestos, 1 artículo por enviar", "Ricambi, 1 articolo da spedire"],
+  ["Spare parts, {n} items to send", "Repuestos, {n} artículos por enviar", "Ricambi, {n} articoli da spedire"],
+  ["Ready to ship", "Listo para enviar", "Pronto da spedire"],
+  ["Not ready yet", "Aún no está listo", "Non ancora pronto"],
+  ["Start shipment", "Crear envío", "Crea spedizione"],
+  ["Late", "Atrasado", "In ritardo"],
+  ["Machine down", "Máquina parada", "Macchina ferma"],
+  ["Urgent", "Urgente", "Urgente"],
+  ["Order", "Pedido", "Ordine"],
+  ["Customer", "Cliente", "Cliente"],
   ["Machine", "Máquina", "Macchina"],
   ["Spare parts", "Repuestos", "Ricambi"],
   ["Change parts", "Cambio de formato", "Cambio formato"],

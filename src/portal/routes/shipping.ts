@@ -220,7 +220,7 @@ async function tellChangePartOrder(c: Context<AppEnv>, s: ShipmentRow, u: Sessio
 // ---- Lists ----
 
 shipping.get("/", async (c) => {
-  requirePerm(c, "shipping.view");
+  const u = requirePerm(c, "shipping.view");
   const where = ["s.removed_at IS NULL"];
   const args: unknown[] = [];
   const direction = c.req.query("direction");
@@ -270,6 +270,8 @@ shipping.get("/", async (c) => {
   const held = { n: counted.reduce((a, r) => a + (r.held ?? 0), 0) };
   const counts: Record<string, number> = { to_pack: 0, packed: 0, shipped: 0, expected: 0, arrived: 0, partly_received: 0, on_hold: 0, problems: problems?.n ?? 0, hold: held?.n ?? 0 };
   for (const r of counted) if (r.status in counts) counts[r.status] = r.n;
+  // Orders that can ship now and have no shipment yet (only the kinds this person may see).
+  if (!(link[0] || machine)) counts.waiting = (await waitingOrders(c.env.DB, u)).filter((o) => o.ready).length;
   return c.json({
     shipments: results.map((s) => {
       const { packages, ...rest } = s;
@@ -277,6 +279,53 @@ shipping.get("/", async (c) => {
     }),
     counts,
   });
+});
+
+/**
+ * Orders waiting to ship: confirmed spare parts orders with something still to send, and change-part
+ * orders that have no outgoing shipment yet. Each kind shows only to people who may see those orders,
+ * and no money is read. "ready" marks the ones that can go now; the rest are still being sourced or built.
+ */
+interface WaitingRow { type: "parts_order" | "cp_order"; id: string; label: string; customer: string; machine: string | null; status: string; ready: boolean; needed_by: string | null; items: number; priority: string | null }
+async function waitingOrders(db: D1Database, u: SessionUser): Promise<WaitingRow[]> {
+  const out: WaitingRow[] = [];
+  const live = "s.direction = 'out' AND s.removed_at IS NULL AND s.status != 'cancelled'";
+  if (mayRead(u, "parts_order") && (await tableExists(db, "parts_orders")) && (await tableExists(db, "parts_order_lines"))) {
+    const { results } = await db.prepare(
+      `SELECT o.id, o.seq, o.customer, o.machine, o.status, o.priority, COALESCE(o.promised, o.needed_by) AS needed_by,
+              (SELECT COUNT(*) FROM parts_order_lines p WHERE p.order_id = o.id AND p.drop_ship = 0
+                  AND p.qty > (SELECT COALESCE(SUM(l.qty), 0) FROM shipment_lines l JOIN shipments s ON s.id = l.shipment_id
+                                WHERE l.source_type = 'parts_order_line' AND l.source_id = p.id AND ${live})) AS items,
+              (SELECT COUNT(*) FROM parts_order_lines p WHERE p.order_id = o.id) AS all_lines,
+              (SELECT COUNT(*) FROM shipments s WHERE s.source_type = 'parts_order' AND s.source_id = o.id AND ${live}) AS ships
+         FROM parts_orders o WHERE o.removed_at IS NULL AND o.status IN ('ordered','sourcing','ready') LIMIT 500`,
+    ).all<Record<string, any>>();
+    for (const o of results) {
+      // Something still to send, or an order with no lines typed and no shipment made for it yet.
+      if (!(o.items > 0 || (o.all_lines === 0 && o.ships === 0))) continue;
+      out.push({ type: "parts_order", id: o.id, label: o.seq ? `P-${o.seq}` : "Parts order", customer: o.customer ?? "", machine: o.machine ?? null, status: o.status, ready: o.status === "ready", needed_by: o.needed_by ?? null, items: o.items, priority: o.priority ?? null });
+    }
+  }
+  if (mayRead(u, "cp_order")) {
+    const { results } = await db.prepare(
+      `SELECT o.id, o.customer, o.machine, o.part, o.status, o.ship_date FROM cp_orders o
+        WHERE o.removed_at IS NULL AND o.phase = 'order'
+          AND NOT EXISTS (SELECT 1 FROM shipments s WHERE s.source_type = 'cp_order' AND s.source_id = o.id AND ${live}) LIMIT 2000`,
+    ).all<Record<string, any>>();
+    for (const o of results) {
+      const st = String(o.status ?? "").trim();
+      if (!isOpen(st) || isShipped(st) || /^on hold/i.test(st)) continue;
+      out.push({ type: "cp_order", id: o.id, label: String(o.part ?? "Change parts").slice(0, 120), customer: o.customer ?? "", machine: o.machine ?? null, status: st || "Open", ready: /^(ready to ship|shipping)\b/i.test(st), needed_by: DAY_RE.test(o.ship_date ?? "") ? o.ship_date : null, items: 1, priority: null });
+    }
+  }
+  const rank = (r: WaitingRow) => (r.ready ? 0 : 1);
+  return out.sort((a, b) => rank(a) - rank(b) || (a.needed_by ?? "9999").localeCompare(b.needed_by ?? "9999") || a.customer.localeCompare(b.customer));
+}
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+shipping.get("/waiting", async (c) => {
+  const u = requirePerm(c, "shipping.view");
+  return c.json({ orders: await waitingOrders(c.env.DB, u) });
 });
 
 /**
