@@ -1,4 +1,4 @@
-// Ronchi Parts: the CUSTOMER parts catalog. Customers sign in with a passkey and see only
+// Ronchi Parts: the CUSTOMER parts catalog. Customers sign in with a username and password and see only
 // the machines Ronchi America has linked to their company.
 // THE WALL: this Worker's only database is parts-db and its only bucket is ronchi-parts-files.
 // It has no binding, URL or key for portal-db, the staff files or the staff Worker. The staff

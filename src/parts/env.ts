@@ -24,6 +24,8 @@ export interface Customer {
   email: string;
   name: string;
   role: CustomerRole;
+  username: string | null;
+  hasPassword: boolean;
   sessionHash: string;
 }
 

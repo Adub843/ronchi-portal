@@ -24,6 +24,8 @@ export interface Me {
   id: string;
   name: string;
   email: string;
+  username: string | null;
+  hasPassword: boolean;
   role: "standard" | "buyer";
   company: string;
 }

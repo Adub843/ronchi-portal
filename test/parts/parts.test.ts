@@ -239,3 +239,125 @@ describe("catalog", () => {
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
   });
 });
+
+describe("username and password sign-in", () => {
+  const invite = async (co: string, over: Record<string, unknown> = {}) => {
+    const email = `p-${crypto.randomUUID().slice(0, 8)}@example.com`;
+    const r = await adminCall(`/companies/${co}/invites`, { body: { email, name: "Dana Ruiz", role: "standard", ...over } });
+    return { email, status: r.status, link: r.data?.link as string, username: r.data?.username as string, error: r.data?.error as string };
+  };
+  const token = (link: string) => link.split("#")[1]!;
+
+  it("a new person opens the link, chooses a password, then signs in with username and password", async () => {
+    const co = await company(["5001AA"]);
+    const inv = await invite(co, { username: "dana.r" });
+    expect(inv.username).toBe("dana.r");
+    const b = new Browser();
+    const check = await b.json("/api/auth/invite/check", { body: { token: token(inv.link) } });
+    expect(check.data).toMatchObject({ name: "Dana Ruiz", username: "dana.r", addingDevice: false });
+    // Weak passwords are refused and the link stays usable.
+    expect((await b.json("/api/auth/password/setup", { body: { token: token(inv.link), password: "short" } })).status).toBe(400);
+    expect((await b.json("/api/auth/password/setup", { body: { token: token(inv.link), password: "dana.r" } })).status).toBe(400);
+    expect((await b.json("/api/auth/password/setup", { body: { token: token(inv.link), password: "Bottle-line-7" } })).status).toBe(200);
+    expect((await b.json("/api/auth/me")).data.user).toMatchObject({ username: "dana.r", hasPassword: true });
+    expect((await b.json("/api/machines")).data.machines.map((m: any) => m.serial)).toEqual(["5001AA"]);
+    // The link works once.
+    expect((await new Browser().json("/api/auth/password/setup", { body: { token: token(inv.link), password: "Another-pass-9" } })).status).toBe(410);
+
+    const again = new Browser();
+    expect((await again.json("/api/auth/password/login", { body: { username: "dana.r", password: "wrong-password" } })).status).toBe(401);
+    expect((await again.json("/api/machines")).status).toBe(401);
+    expect((await again.json("/api/auth/password/login", { body: { username: "DANA.R", password: "Bottle-line-7" } })).status).toBe(200);
+    expect((await again.json("/api/machines")).status).toBe(200);
+    // The email works as the login name too.
+    expect((await new Browser().json("/api/auth/password/login", { body: { username: inv.email, password: "Bottle-line-7" } })).status).toBe(200);
+    // The stored password is a slow salted hash, never the password.
+    const row = await env.PARTS_DB.prepare("SELECT password_hash FROM users WHERE username = 'dana.r'").first<{ password_hash: string }>();
+    expect(row!.password_hash).toMatch(/^pbkdf2\$100000\$/);
+    expect(row!.password_hash).not.toContain("Bottle-line-7");
+  });
+
+  it("makes a username from the name when staff leave it empty, and never gives the same one twice", async () => {
+    const co = await company(["5002AA"]);
+    const one = await invite(co, { name: "Marco Bianchi" });
+    const two = await invite(co, { name: "Maria Bianchi" });
+    expect(one.username).toBe("mbianchi");
+    expect(two.username).toBe("mbianchi2");
+    expect((await invite(co, { username: "mbianchi" })).status).toBe(409);
+    expect((await invite(co, { username: "has space" })).status).toBe(400);
+  });
+
+  it("an unknown username and a wrong password get the same answer", async () => {
+    const co = await company(["5003AA"]);
+    const inv = await invite(co, { username: "sam.k" });
+    await new Browser().json("/api/auth/password/setup", { body: { token: token(inv.link), password: "Capper-head-22" } });
+    const a = await new Browser().json("/api/auth/password/login", { body: { username: "sam.k", password: "nope-nope-nope" } });
+    const b = await new Browser().json("/api/auth/password/login", { body: { username: "nobody.here", password: "nope-nope-nope" } });
+    expect(a.status).toBe(401);
+    expect(b.status).toBe(401);
+    expect(a.data.error).toBe(b.data.error);
+  });
+
+  it("locks the login for 15 minutes after 8 wrong passwords", async () => {
+    const co = await company(["5004AA"]);
+    const inv = await invite(co, { username: "lee.t" });
+    await new Browser().json("/api/auth/password/setup", { body: { token: token(inv.link), password: "Filler-valve-31" } });
+    for (let i = 0; i < 8; i++) expect((await new Browser().json("/api/auth/password/login", { body: { username: "lee.t", password: `wrong-${i}-wrong` } })).status).toBe(401);
+    expect((await new Browser().json("/api/auth/password/login", { body: { username: "lee.t", password: "Filler-valve-31" } })).status).toBe(429);
+    await env.PARTS_DB.prepare("UPDATE users SET locked_until = '2000-01-01T00:00:00.000Z' WHERE username = 'lee.t'").run();
+    expect((await new Browser().json("/api/auth/password/login", { body: { username: "lee.t", password: "Filler-valve-31" } })).status).toBe(200);
+  });
+
+  it("a new sign-in link lets the person choose a new password and signs their other devices out", async () => {
+    const co = await company(["5005AA"]);
+    const inv = await invite(co, { username: "ana.p" });
+    const old = new Browser();
+    await old.json("/api/auth/password/setup", { body: { token: token(inv.link), password: "First-password-1" } });
+    const fresh = await adminCall(`/companies/${co}/invites`, { body: { email: inv.email, name: "Dana Ruiz", role: "standard", username: "ignored" } });
+    expect(fresh.data.username).toBe("ana.p");
+    // The old password keeps working until the link is used.
+    expect((await new Browser().json("/api/auth/password/login", { body: { username: "ana.p", password: "First-password-1" } })).status).toBe(200);
+    const next = new Browser();
+    expect((await next.json("/api/auth/invite/check", { body: { token: token(fresh.data.link) } })).data).toMatchObject({ username: "ana.p", addingDevice: true });
+    expect((await next.json("/api/auth/password/setup", { body: { token: token(fresh.data.link), password: "Second-password-2" } })).status).toBe(200);
+    expect((await old.json("/api/machines")).status).toBe(401);
+    expect((await new Browser().json("/api/auth/password/login", { body: { username: "ana.p", password: "First-password-1" } })).status).toBe(401);
+    expect((await new Browser().json("/api/auth/password/login", { body: { username: "ana.p", password: "Second-password-2" } })).status).toBe(200);
+  });
+
+  it("a person changes their own password, and needs the current one", async () => {
+    const co = await company(["5006AA"]);
+    const inv = await invite(co, { username: "kim.w" });
+    const b = new Browser();
+    await b.json("/api/auth/password/setup", { body: { token: token(inv.link), password: "Label-roll-55" } });
+    const other = new Browser();
+    await other.json("/api/auth/password/login", { body: { username: "kim.w", password: "Label-roll-55" } });
+    expect((await b.json("/api/auth/password/change", { body: { current: "wrong-one-here", password: "Next-label-66" } })).status).toBe(400);
+    expect((await b.json("/api/auth/password/change", { body: { current: "Label-roll-55", password: "Next-label-66" } })).status).toBe(200);
+    expect((await b.json("/api/machines")).status).toBe(200);
+    expect((await other.json("/api/machines")).status).toBe(401);
+    expect((await new Browser().json("/api/auth/password/change", { body: { password: "No-session-77" } })).status).toBe(401);
+  });
+
+  it("a turned-off person or company can't sign in with a password", async () => {
+    const co = await company(["5007AA"]);
+    const inv = await invite(co, { username: "off.person" });
+    await new Browser().json("/api/auth/password/setup", { body: { token: token(inv.link), password: "Conveyor-belt-8" } });
+    await adminCall(`/companies/${co}`, { method: "PATCH", body: { status: "disabled" } });
+    expect((await new Browser().json("/api/auth/password/login", { body: { username: "off.person", password: "Conveyor-belt-8" } })).status).toBe(401);
+  });
+
+  it("someone with a passkey from before can add a password, and staff see who has one", async () => {
+    const co = await company(["5008AA"]);
+    const c = await customer(co);
+    expect((await c.json("/api/auth/me")).data.user.hasPassword).toBe(false);
+    const set = await c.json("/api/auth/password/change", { body: { password: "Passkey-then-pass-1" } });
+    expect(set.status).toBe(200);
+    expect((await new Browser().json("/api/auth/password/login", { body: { username: set.data.username, password: "Passkey-then-pass-1" } })).status).toBe(200);
+    const list = await adminCall("/companies");
+    const person = list.data.companies.find((x: any) => x.id === co).users[0];
+    expect(person).toMatchObject({ username: set.data.username, has_password: true });
+    expect(person.last_sign_in).toBeTruthy();
+    expect(JSON.stringify(list.data)).not.toContain("pbkdf2");
+  });
+});
