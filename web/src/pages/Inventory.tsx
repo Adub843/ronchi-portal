@@ -308,7 +308,7 @@ function StockMove({ me, part, shelves = [], only, onDone }: { me: Me; part?: Ro
   const [type, setType] = useState<MoveType>(kinds[0] ?? "receive");
   // Two shortcuts with their own reason: Scrap takes stock out as Scrapped, Return to stock puts it back as Returned to stock.
   const [preset, setPreset] = useState<null | "scrap" | "back">(null);
-  const [f, setF] = useState<Row>({ part_code: part?.part_code ?? "", description: "", location: shelves[0]?.location ?? part?.bin ?? "", to_location: "", qty: "", reason: "", note: "" });
+  const [f, setF] = useState<Row>({ part_code: part?.part_code ?? "", description: "", location: shelves[0]?.location ?? part?.bin ?? "", to_location: "", qty: "", reason: "", note: "", po_number: "", job_number: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const known = useLoad<{ shelves: string[] }>(() => api("/inventory/shelves"));
@@ -365,6 +365,12 @@ function StockMove({ me, part, shelves = [], only, onDone }: { me: Me; part?: Ro
               {reasons.map((r) => <option key={r} value={r}>{t(r)}</option>)}
             </select>
           </div>
+        )}
+        {type === "issue" && preset !== "scrap" && (
+          <>
+            <div className="field"><label htmlFor="inv-po">{t("PO number")}</label><input id="inv-po" value={f.po_number} onChange={(e) => set("po_number", e.target.value)} required={!String(f.job_number).trim()} /></div>
+            <div className="field"><label htmlFor="inv-job">{t("Job number")}</label><input id="inv-job" value={f.job_number} onChange={(e) => set("job_number", e.target.value)} required={!String(f.po_number).trim()} /><small className="muted">{t("Parts taken out need a PO number or a job number.")}</small></div>
+          </>
         )}
         <div className="field"><label htmlFor="inv-note">{t("Note")}</label><input id="inv-note" value={f.note} onChange={(e) => set("note", e.target.value)} placeholder={type === "issue" ? t("e.g. order or job number") : ""} /></div>
       </div>
@@ -439,7 +445,7 @@ export function InventoryPart({ code, me }: { code: string; me: Me }) {
             <thead><tr><th>{t("When")}</th><th>{t("What")}</th><th>{t("Shelf")}</th><th className="num">{t("Change")}</th><th>{t("Reason")}</th><th>{t("Who")}</th></tr></thead>
             <tbody>
               {data.moves.map((m) => (
-                <tr key={m.id}><td>{fmtTime(m.at)}</td><td>{t(MOVE_LABELS[m.type as MoveType] ?? m.type)}</td><td>{m.location}</td><td className="num">{m.delta > 0 ? "+" : ""}{n(m.delta)}</td><td>{m.reason ? t(m.reason) : ""}{m.reason && m.note ? " · " : ""}{m.note && m.source_type === "shipment" && can(me, "shipping.view") ? <Link to={`/shipping/${m.source_id}`} className="mono">{m.note}</Link> : m.note}{!m.reason && !m.note ? "–" : ""}</td><td>{m.who ?? "–"}</td></tr>
+                <tr key={m.id}><td>{fmtTime(m.at)}</td><td>{t(MOVE_LABELS[m.type as MoveType] ?? m.type)}</td><td>{m.location}</td><td className="num">{m.delta > 0 ? "+" : ""}{n(m.delta)}</td><td>{m.po_number ? <><b>{t("PO")} {m.po_number}</b>{m.job_number || m.reason || m.note ? " · " : ""}</> : null}{m.job_number ? <><b>{t("Job")} {m.job_number}</b>{m.reason || m.note ? " · " : ""}</> : null}{m.reason ? t(m.reason) : ""}{m.reason && m.note ? " · " : ""}{m.note && m.source_type === "shipment" && can(me, "shipping.view") ? <Link to={`/shipping/${m.source_id}`} className="mono">{m.note}</Link> : m.note}{!m.reason && !m.note && !m.po_number && !m.job_number ? "–" : ""}</td><td>{m.who ?? "–"}</td></tr>
               ))}
             </tbody>
           </table>

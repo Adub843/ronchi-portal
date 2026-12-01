@@ -29,7 +29,7 @@ describe("inventory", () => {
     const meagan = await person("scheduling");
     await move(meagan, { type: "receive", part_code: "INV-B1", description: "Clutch", location: "B2", qty: 5 });
     await move(meagan, { type: "receive", part_code: "INV-B1", location: "B2", qty: 3 });
-    await move(meagan, { type: "issue", part_code: "INV-B1", location: "B2", qty: 2, reason: "Parts order", note: "P-1001" });
+    await move(meagan, { type: "issue", part_code: "INV-B1", location: "B2", qty: 2, reason: "Parts order", note: "P-1001", po_number: "4500123" });
     await move(meagan, { type: "move", part_code: "INV-B1", location: "B2", to_location: "Field kit 1", qty: 4 });
     const d = await item(meagan, "INV-B1");
     expect(d.item).toMatchObject({ part_code: "INV-B1", description: "Clutch", bin: "B2", on_hand: 6, available: 6, out: false });
@@ -41,10 +41,10 @@ describe("inventory", () => {
   it("never lets a shelf go below zero, and checks what is typed", async () => {
     const meagan = await person("scheduling");
     await move(meagan, { type: "receive", part_code: "INV-C1", location: "C1", qty: 2 });
-    expect((await move(meagan, { type: "issue", part_code: "INV-C1", location: "C1", qty: 3 })).status).toBe(400);
+    expect((await move(meagan, { type: "issue", part_code: "INV-C1", location: "C1", qty: 3, po_number: "PO-1" })).status).toBe(400);
     expect((await move(meagan, { type: "move", part_code: "INV-C1", location: "C1", to_location: "c1", qty: 1 })).status).toBe(400);
     expect((await move(meagan, { type: "move", part_code: "INV-C1", location: "C1", qty: 1 })).status).toBe(400);
-    expect((await move(meagan, { type: "issue", part_code: "NOT-THERE", location: "C1", qty: 1 })).status).toBe(404);
+    expect((await move(meagan, { type: "issue", part_code: "NOT-THERE", location: "C1", qty: 1, po_number: "PO-1" })).status).toBe(404);
     expect((await move(meagan, { type: "receive", part_code: "INV-C1", location: "C1", qty: 0 })).status).toBe(400);
     expect((await move(meagan, { type: "receive", part_code: "INV-C1", location: "C1", qty: "lots" })).status).toBe(400);
     expect((await move(meagan, { type: "receive", part_code: "", location: "C1", qty: 1 })).status).toBe(400);
@@ -68,7 +68,7 @@ describe("inventory", () => {
     await move(meagan, { type: "receive", part_code: "INV-E1", location: "E1", qty: 5 });
     expect((await meagan.fetch("/api/inventory/part/INV-E1", { method: "PATCH", body: { reorder_point: 5, reorder_qty: 20, bin: "E1" } })).status).toBe(200);
     expect((await item(meagan, "INV-E1")).item).toMatchObject({ low: true, out: false, reorder_point: 5 });
-    await move(meagan, { type: "issue", part_code: "INV-E1", location: "E1", qty: 5 });
+    await move(meagan, { type: "issue", part_code: "INV-E1", location: "E1", qty: 5, po_number: "PO-55" });
     const list = (await meagan.json("/api/inventory")).data.items;
     expect(list.find((i: any) => i.part_code === "INV-E1")).toMatchObject({ on_hand: 0, out: true, low: false });
   });
@@ -254,7 +254,7 @@ describe("inventory", () => {
     const boss = await person("admin");
     await boss.json("/api/inventory/import", { body: { rows: [{ part_code: "RPT-A", location: "RP1", qty: 20, unit_cost: 5 }, { part_code: "RPT-B", location: "RP1", qty: 4 }] } });
     await move(meagan, { type: "issue", part_code: "RPT-A", location: "RP1", qty: 3, reason: "Scrapped" });
-    await move(meagan, { type: "issue", part_code: "RPT-A", location: "RP1", qty: 2 });
+    await move(meagan, { type: "issue", part_code: "RPT-A", location: "RP1", qty: 2, job_number: "J-2026-0007" });
     await move(meagan, { type: "move", part_code: "RPT-A", location: "RP1", to_location: "RP2", qty: 5 }); // a shelf move is not in or out
     // A shipment to a customer takes parts off the shelf.
     const sh = await meagan.json("/api/shipping", { body: { direction: "out", kind: "spare_parts", party: "Report Customer", machine: "RPT-M1", carrier: "ups", lines: [{ part_code: "RPT-A", description: "Valve", qty: 4 }] } });
@@ -286,5 +286,18 @@ describe("inventory", () => {
     expect((await (await person("scheduling")).fetch("/api/inventory")).status).toBe(403);
     expect((await admin.fetch("/api/inventory")).status).toBe(200);
     expect((await put(true)).status).toBe(200);
+  });
+  it("refuses a take-out with no PO number and no job number, and keeps the number in the history", async () => {
+    const meagan = await person("scheduling");
+    await meagan.json("/api/inventory/move", { body: { type: "receive", part_code: "INV-PO1", location: "PO-R", qty: 10 } });
+    const bare = await meagan.json("/api/inventory/move", { body: { type: "issue", part_code: "INV-PO1", location: "PO-R", qty: 1, reason: "Parts order" } });
+    expect(bare.status).toBe(400);
+    expect(bare.data.error).toMatch(/PO number or the job number/);
+    expect((await meagan.json("/api/inventory/move", { body: { type: "issue", part_code: "INV-PO1", location: "PO-R", qty: 2, po_number: "4500777" } })).status).toBe(200);
+    expect((await meagan.json("/api/inventory/move", { body: { type: "issue", part_code: "INV-PO1", location: "PO-R", qty: 3, job_number: "J-2026-0012" } })).status).toBe(200);
+    // Scrapping is not a check-out, so it needs neither.
+    expect((await meagan.json("/api/inventory/move", { body: { type: "issue", part_code: "INV-PO1", location: "PO-R", qty: 1, reason: "Scrapped" } })).status).toBe(200);
+    const p = (await meagan.json("/api/inventory/part/INV-PO1")).data;
+    expect(p.moves.slice(0, 3).map((m: any) => [m.delta, m.po_number, m.job_number])).toEqual([[-1, null, null], [-3, null, "J-2026-0012"], [-2, "4500777", null]]);
   });
 });

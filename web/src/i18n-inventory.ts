@@ -8,7 +8,7 @@ export const INVENTORY_DYNAMIC = [
   "Delivery checked in", "Shipped", "Shipment taken back", "On quality hold", "Delivery removed",
   "Parts order", "Field service job", "Warranty", "Sample", "Returned to supplier", "Scrapped", "Returned to stock",
   "Description", "Usual shelf", "Reorder when at or below", "Reorder quantity", "Cost each", "Notes", "Kept in stock",
-  "Inventory", "Pick a reason for the correction.", "Pick a different shelf to move to.", "That part is not in stock.", "Type what you counted for at least one part.", "Someone else just took that stock. Reload and try again.",
+  "Inventory", "Type the PO number or the job number these parts are for.", "Pick a reason for the correction.", "Pick a different shelf to move to.", "That part is not in stock.", "Type what you counted for at least one part.", "Someone else just took that stock. Reload and try again.",
   "See stock", "What is on the shelves, where, what is reserved and what is low.",
   "Move stock", "Put parts into stock, take them out, and move them between shelves.",
   "Correct stock", "Correct a count, change a part's shelf and reorder point, and import a stock list.",
@@ -216,6 +216,9 @@ const PAIRS: [string, string, string][] = [
   ["No shipment with a machine on it took parts from stock between these days.", "Ningún envío con una máquina indicada tomó piezas del stock entre estos días.", "Nessuna spedizione con una macchina indicata ha prelevato ricambi dal magazzino tra questi giorni."],
   ["No shipment took parts from stock between these days.", "Ningún envío tomó piezas del stock entre estos días.", "Nessuna spedizione ha prelevato ricambi dal magazzino tra questi giorni."],
   ["and {n} more", "y {n} más", "e altri {n}"],
+  ["Parts taken out need a PO number or a job number.", "Las piezas que salen necesitan un número de OC o un número de trabajo.", "I pezzi prelevati richiedono un numero d'ordine o un numero di lavoro."],
+  ["Type the PO number or the job number these parts are for.", "Escriba el número de OC o el número de trabajo al que van estas piezas.", "Scrivi il numero d'ordine o il numero di lavoro a cui sono destinati questi pezzi."],
+  ["PO number", "Número de OC", "Numero d'ordine"],
 ];
 
 export const INVENTORY_ES: Record<string, string> = Object.fromEntries(PAIRS.map(([en, es]) => [en, es]));
