@@ -842,3 +842,6 @@ nav.side .menu-pop{min-width:200px}
 @media (max-width:640px){.tr-lesson{flex-wrap:wrap}.tr-title{flex:1 1 100%;order:-1}}
 .al-on{margin:0 0 4px;font-size:13px;line-height:1.5}
 @media (max-width:640px){.al-dl{grid-template-columns:1fr;gap:2px 0}.al-dl dd{margin-bottom:8px}.al-search .al-machine{flex:1 1 160px}}
+
+/* Customers page: one machine's alarm help and training for the customer site */
+.cc-machine{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}

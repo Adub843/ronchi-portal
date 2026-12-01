@@ -32,7 +32,7 @@ const num = (v: unknown, max: number) => (typeof v === "number" && Number.isFini
 // ---------- Companies, machines, logins ----------
 
 admin.get("/companies", async (c) => {
-  const { results: companies } = await c.env.PARTS_DB.prepare("SELECT id, name, status, created_at FROM companies ORDER BY name").all<{ id: string }>();
+  const { results: companies } = await c.env.PARTS_DB.prepare("SELECT id, name, status, created_at, show_alarms, show_training FROM companies ORDER BY name").all<{ id: string }>();
   const { results: users } = await c.env.PARTS_DB.prepare(
     `SELECT u.id, u.company_id, u.name, u.email, u.username, u.role, u.status, u.password_hash IS NOT NULL AS has_password, u.locked_until,
             MAX(COALESCE(u.last_sign_in_at, ''), COALESCE((SELECT MAX(last_used_at) FROM passkeys p WHERE p.user_id = u.id), '')) AS last_sign_in
@@ -45,8 +45,9 @@ admin.get("/companies", async (c) => {
     "SELECT id, company_id, name, email, username, role, expires_at FROM invites WHERE used_at IS NULL AND user_id IS NULL AND expires_at > ? ORDER BY created_at DESC",
   ).bind(now()).all<{ company_id: string }>();
   return c.json({
-    companies: companies.map((co) => ({
-      ...co,
+    companies: companies.map((co: any) => ({
+      id: co.id, name: co.name, status: co.status, created_at: co.created_at,
+      modules: { alarms: !!co.show_alarms, training: !!co.show_training },
       users: users.filter((u) => u.company_id === co.id).map((u: any) => ({ ...u, last_sign_in: u.last_sign_in || null, has_password: !!u.has_password })),
       machines: machines.filter((m) => m.company_id === co.id),
       invites: invites.filter((i) => i.company_id === co.id),
@@ -66,13 +67,16 @@ admin.post("/companies", async (c) => {
 admin.patch("/companies/:id", async (c) => {
   const id = c.req.param("id");
   const b = await body(c);
-  const co = await c.env.PARTS_DB.prepare("SELECT id, name, status FROM companies WHERE id = ?").bind(id).first<{ id: string; name: string; status: string }>();
+  const co = await c.env.PARTS_DB.prepare("SELECT id, name, status, show_alarms, show_training FROM companies WHERE id = ?").bind(id).first<{ id: string; name: string; status: string; show_alarms: number; show_training: number }>();
   if (!co) fail(404, "Not found.");
   const status = b.status === "disabled" || b.status === "active" ? b.status : co.status;
-  const stmts = [c.env.PARTS_DB.prepare("UPDATE companies SET name = ?, status = ?, updated_at = ? WHERE id = ?").bind(str(b.name, 200) ?? co.name, status, now(), id)];
+  const mod = (b.modules && typeof b.modules === "object" ? b.modules : {}) as Record<string, unknown>;
+  const flag = (v: unknown, old: number) => (typeof v === "boolean" ? (v ? 1 : 0) : old);
+  const stmts = [c.env.PARTS_DB.prepare("UPDATE companies SET name = ?, status = ?, show_alarms = ?, show_training = ?, updated_at = ? WHERE id = ?")
+    .bind(str(b.name, 200) ?? co.name, status, flag(mod.alarms, co.show_alarms), flag(mod.training, co.show_training), now(), id)];
   if (status === "disabled") stmts.push(c.env.PARTS_DB.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE company_id = ?)").bind(id));
   await c.env.PARTS_DB.batch(stmts);
-  await audit(c.env.PARTS_DB, { companyId: id, action: "company.update", detail: { status, by: str(b.by, 100) } });
+  await audit(c.env.PARTS_DB, { companyId: id, action: "company.update", detail: { status, modules: { alarms: !!flag(mod.alarms, co.show_alarms), training: !!flag(mod.training, co.show_training) }, by: str(b.by, 100) } });
   return c.json({ ok: true });
 });
 
@@ -239,6 +243,124 @@ admin.delete("/machines/:serial", async (c) => {
   ]);
   if (old.results.length) await c.env.PARTS_FILES.delete(old.results.flatMap((r) => [`sheets/${r.id}/drawing`, `sheets/${r.id}/model.glb`]));
   await audit(c.env.PARTS_DB, { action: "catalog.unpublish", target: serial });
+  return c.json({ ok: true });
+});
+
+// ---------- Alarm help and training ----------
+
+const NOTE_ID = /^[a-f0-9]{16,64}$/;
+const AREAS = ["Safety", "Use", "Format change", "Cleaning", "Maintenance", "Installation", "Decommissioning"];
+const pageKey = (serial: string, page: number) => `howto/${serial}/p${String(page).padStart(4, "0")}.jpg`;
+
+/** What is published for each machine. */
+admin.get("/content", async (c) => {
+  const { results } = await c.env.PARTS_DB.prepare("SELECT serial, alarms, howtos, lang, published_at FROM machine_content ORDER BY serial").all();
+  return c.json({ machines: results });
+});
+
+/**
+ * Replace a machine's published alarm help and how-tos. The portal sends only what a customer may
+ * see; fields that aren't listed here are dropped. Page pictures arrive after, one call each.
+ */
+admin.post("/content/publish", async (c) => {
+  const b = await body(c);
+  const serial = String(b.serial ?? "").toUpperCase();
+  if (!SERIAL.test(serial)) fail(400, "Machine number missing.");
+  const db = c.env.PARTS_DB;
+  const notes = Array.isArray(b.notes) ? (b.notes as Record<string, unknown>[]) : [];
+  const alarms = Array.isArray(b.alarms) ? (b.alarms as unknown[]) : [];
+  const howtos = Array.isArray(b.howtos) ? (b.howtos as Record<string, unknown>[]) : [];
+  if (notes.length > 3000 || alarms.length > 3000 || howtos.length > 500) fail(400, "Too much for one machine.");
+  const cut = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+  const stmts: D1PreparedStatement[] = [
+    db.prepare("DELETE FROM machine_alarms WHERE serial = ?").bind(serial),
+    db.prepare("DELETE FROM machine_howtos WHERE serial = ?").bind(serial),
+  ];
+  const noteIds = new Set<string>();
+  for (const n of notes) {
+    if (typeof n?.id !== "string" || !NOTE_ID.test(n.id)) fail(400, "Bad note id.");
+    noteIds.add(n.id);
+    stmts.push(db.prepare(
+      `INSERT INTO alarm_notes (id, title, description, consequence, causes, procedure) VALUES (?,?,?,?,?,?)
+       ON CONFLICT (id) DO UPDATE SET title = excluded.title, description = excluded.description, consequence = excluded.consequence, causes = excluded.causes, procedure = excluded.procedure`,
+    ).bind(n.id, cut(n.title, 200), cut(n.description, 4000), cut(n.consequence, 2000), cut(n.causes, 6000), cut(n.procedure, 8000)));
+  }
+  let alarmCount = 0;
+  const seenCode = new Set<number>();
+  for (const a of alarms) {
+    const [code, msg, note] = Array.isArray(a) ? a : [];
+    const t = cut(msg, 300);
+    if (!Number.isInteger(code) || code < 0 || code > 99999 || !t || seenCode.has(code)) continue;
+    seenCode.add(code);
+    stmts.push(db.prepare("INSERT INTO machine_alarms (serial, code, text, note_id) VALUES (?,?,?,?)").bind(serial, code, t, typeof note === "string" && noteIds.has(note) ? note : null));
+    alarmCount++;
+  }
+  const pages = new Set<number>();
+  let howtoCount = 0;
+  const seenId = new Set<string>();
+  howtos.forEach((h, i) => {
+    const id = typeof h?.id === "string" && NOTE_ID.test(h.id) ? h.id : null;
+    const title = cut(h?.title, 160);
+    const from = Number(h?.from), to = Number(h?.to);
+    if (!id || seenId.has(id) || !title || !Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to > 2000 || to - from > 20) return;
+    seenId.add(id);
+    for (let p = from; p <= to; p++) pages.add(p);
+    stmts.push(db.prepare(
+      `INSERT INTO machine_howtos (id, serial, title, area, skills, page_from, page_to, sort) VALUES (?,?,?,?,?,?,?,?)
+       ON CONFLICT (id) DO UPDATE SET serial = excluded.serial, title = excluded.title, area = excluded.area, skills = excluded.skills, page_from = excluded.page_from, page_to = excluded.page_to, sort = excluded.sort`,
+    ).bind(id, serial, title, AREAS.includes(String(h.area)) ? String(h.area) : "Use", cut(h.skills, 200), from, to, i));
+    howtoCount++;
+  });
+  const t = now();
+  stmts.push(
+    db.prepare("INSERT INTO machine_content (serial, alarms, howtos, lang, published_at) VALUES (?,?,?,?,?) ON CONFLICT (serial) DO UPDATE SET alarms = excluded.alarms, howtos = excluded.howtos, lang = excluded.lang, published_at = excluded.published_at")
+      .bind(serial, alarmCount, howtoCount, cut(b.lang, 5), t),
+    // Help pages no machine points to any more are removed.
+    db.prepare("DELETE FROM alarm_notes WHERE id NOT IN (SELECT note_id FROM machine_alarms WHERE note_id IS NOT NULL)"),
+  );
+  for (let i = 0; i < stmts.length; i += 5000) await db.batch(stmts.slice(i, i + 5000));
+  // Page pictures of procedures that are no longer published are deleted from storage.
+  await dropPages(c.env.PARTS_FILES, serial, pages);
+  await audit(db, { action: "content.publish", target: serial, detail: { alarms: alarmCount, notes: noteIds.size, howtos: howtoCount, by: str(b.by, 100) } });
+  return c.json({ ok: true, alarms: alarmCount, notes: noteIds.size, howtos: howtoCount, pages: [...pages].sort((x, y) => x - y) });
+});
+
+async function dropPages(files: R2Bucket, serial: string, keep: Set<number>) {
+  let cursor: string | undefined;
+  do {
+    const list = await files.list({ prefix: `howto/${serial}/`, cursor });
+    const gone = list.objects.map((o) => o.key).filter((k) => !keep.has(Number(/p(\d{4})\.jpg$/.exec(k)?.[1] ?? -1)));
+    if (gone.length) await files.delete(gone);
+    cursor = list.truncated ? list.cursor : undefined;
+  } while (cursor);
+}
+
+/** Upload one page picture (JPEG) of a published how-to. */
+admin.put("/files/howto/:serial/:page{[0-9]{1,4}}", async (c) => {
+  const serial = c.req.param("serial").toUpperCase();
+  const page = Number(c.req.param("page"));
+  if (!SERIAL.test(serial)) fail(400, "Bad machine number.");
+  if (!(await c.env.PARTS_DB.prepare("SELECT 1 FROM machine_howtos WHERE serial = ? AND page_from <= ? AND page_to >= ? LIMIT 1").bind(serial, page, page).first())) fail(404, "Not found.");
+  const bytes = await c.req.arrayBuffer();
+  const head = new Uint8Array(bytes.slice(0, 3));
+  if ((c.req.header("content-type") ?? "").split(";")[0]!.trim() !== "image/jpeg" || head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) fail(400, "Wrong file type.");
+  if (bytes.byteLength > 1_500_000) fail(413, "File too big.");
+  await c.env.PARTS_FILES.put(pageKey(serial, page), bytes, { httpMetadata: { contentType: "image/jpeg" } });
+  return c.json({ ok: true });
+});
+
+/** Take a machine's alarm help and training off the customer site. People's training records stay. */
+admin.delete("/content/:serial", async (c) => {
+  const serial = c.req.param("serial").toUpperCase();
+  if (!SERIAL.test(serial)) fail(400, "Bad machine number.");
+  await c.env.PARTS_DB.batch([
+    c.env.PARTS_DB.prepare("DELETE FROM machine_alarms WHERE serial = ?").bind(serial),
+    c.env.PARTS_DB.prepare("DELETE FROM machine_howtos WHERE serial = ?").bind(serial),
+    c.env.PARTS_DB.prepare("DELETE FROM machine_content WHERE serial = ?").bind(serial),
+    c.env.PARTS_DB.prepare("DELETE FROM alarm_notes WHERE id NOT IN (SELECT note_id FROM machine_alarms WHERE note_id IS NOT NULL)"),
+  ]);
+  await dropPages(c.env.PARTS_FILES, serial, new Set());
+  await audit(c.env.PARTS_DB, { action: "content.unpublish", target: serial });
   return c.json({ ok: true });
 });
 

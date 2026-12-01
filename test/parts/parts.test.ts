@@ -361,3 +361,162 @@ describe("username and password sign-in", () => {
     expect(JSON.stringify(list.data)).not.toContain("pbkdf2");
   });
 });
+
+describe("alarm help and training", () => {
+  const hex = (s: string) => Array.from(new TextEncoder().encode(s.padEnd(16, "0").slice(0, 16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  /** Publish a small set for a machine: 6 alarms with help, one alarm with the message only, 3 how-tos. */
+  async function publishContent(serial: string) {
+    const words = ["guard", "bottle", "cap", "pump", "valve", "label"];
+    const causes = ["Door left open", "Infeed starved of containers", "Hopper ran empty", "Product tank level low", "Compressed air missing", "Reel finished"];
+    const reactions = ["Stops at once", "Waits and restarts alone", "Finishes the cycle then halts", "Slows to minimum speed", "Closes every filling nozzle", "Sounds the horn only"];
+    const notes = words.map((w, i) => ({
+      id: hex(`${serial}n${i}`), title: `${w} alarm`, description: `The ${w} sensor reports a fault.`,
+      consequence: reactions[i], causes: `${causes[i]}\nSensor dirty or jammed`, procedure: `Open the ${w} door\nClear the ${w}`,
+    }));
+    const res = await adminCall("/content/publish", {
+      body: {
+        serial, lang: "en", notes,
+        alarms: [...notes.map((n, i) => [100 + i, `${words[i]} fault on ${serial}`, n.id]), [200, "Air pressure low", null], [201, "Points nowhere", hex("missing")]],
+        howtos: [
+          { id: hex(`${serial}h1`), title: "Switch the machine on", area: "Use", skills: "Operator", from: 10, to: 11 },
+          { id: hex(`${serial}h2`), title: "Change the format", area: "Format change", skills: "Operator", from: 20, to: 20 },
+          { id: hex(`${serial}h3`), title: "Replace the belt", area: "Maintenance", skills: "Mechanic", from: 30, to: 31 },
+        ],
+      },
+    });
+    if (res.status !== 200) throw new Error(`content publish ${res.status} ${JSON.stringify(res.data)}`);
+    return { res: res.data, h1: hex(`${serial}h1`), h3: hex(`${serial}h3`) };
+  }
+  const modules = (co: string, m: { alarms?: boolean; training?: boolean }) => adminCall(`/companies/${co}`, { method: "PATCH", body: { modules: m } });
+
+  it("is off for a company until Ronchi America switches it on, one part at a time", async () => {
+    const co = await company(["6001AA"]);
+    await publishContent("6001AA");
+    const c = await customer(co);
+    expect((await c.json("/api/auth/me")).data.user.modules).toEqual({ alarms: false, training: false });
+    expect((await c.json("/api/alarms?machine=6001AA")).status).toBe(404);
+    expect((await c.json("/api/training/machines")).status).toBe(404);
+    await modules(co, { alarms: true });
+    expect((await c.json("/api/auth/me")).data.user.modules).toEqual({ alarms: true, training: false });
+    expect((await c.json("/api/alarms?machine=6001AA")).status).toBe(200);
+    expect((await c.json("/api/training/machines")).status).toBe(404);
+    // Switching a part on doesn't touch the name or the other part.
+    await modules(co, { training: true });
+    const list = await adminCall("/companies");
+    expect(list.data.companies.find((x: any) => x.id === co).modules).toEqual({ alarms: true, training: true });
+  });
+
+  it("a customer finds alarms only on their own machines", async () => {
+    const a = await company(["6002AA"]);
+    const b = await company(["6003BB"]);
+    await publishContent("6002AA");
+    await publishContent("6003BB");
+    await modules(a, { alarms: true, training: true });
+    await modules(b, { alarms: true, training: true });
+    const alice = await customer(a);
+    expect((await alice.json("/api/alarms/machines")).data.machines.map((m: any) => m.serial)).toEqual(["6002AA"]);
+    const all = await alice.json("/api/alarms?q=fault");
+    expect(all.data.results.length).toBe(6);
+    expect(new Set(all.data.results.map((r: any) => r.serial))).toEqual(new Set(["6002AA"]));
+    expect((await alice.json("/api/alarms?machine=6003BB")).status).toBe(404);
+    expect((await alice.json("/api/alarms/6003BB/100")).status).toBe(404);
+    const one = await alice.json("/api/alarms/6002AA/100");
+    expect(one.data).toMatchObject({ machine: "6002AA", code: 100, help: { title: "guard alarm", causes: expect.stringContaining("jammed") } });
+    // A message with no help page, and one whose page wasn't sent, show the message alone.
+    expect((await alice.json("/api/alarms/6002AA/200")).data.help).toBeNull();
+    expect((await alice.json("/api/alarms/6002AA/201")).data.help).toBeNull();
+    expect((await alice.json("/api/alarms?machine=6002AA&q=100")).data.results).toEqual([{ serial: "6002AA", code: 100, text: "guard fault on 6002AA", hasHelp: true }]);
+  });
+
+  it("training: lessons, page pictures, read ticks and the check stay inside the company", async () => {
+    const a = await company(["6004AA"]);
+    const b = await company(["6005BB"]);
+    const pa = await publishContent("6004AA");
+    const pb = await publishContent("6005BB");
+    expect(pa.res.pages).toEqual([10, 11, 20, 30, 31]);
+    expect((await adminCall("/files/howto/6004AA/10", { method: "PUT", raw: JPEG, type: "image/jpeg" })).status).toBe(200);
+    expect((await adminCall("/files/howto/6005BB/10", { method: "PUT", raw: JPEG, type: "image/jpeg" })).status).toBe(200);
+    // Only real JPEGs, and only pages of a published procedure.
+    expect((await adminCall("/files/howto/6004AA/10", { method: "PUT", raw: new Uint8Array([1, 2, 3]), type: "image/jpeg" })).status).toBe(400);
+    expect((await adminCall("/files/howto/6004AA/99", { method: "PUT", raw: JPEG, type: "image/jpeg" })).status).toBe(404);
+    await modules(a, { training: true });
+    await modules(b, { training: true });
+    const alice = await customer(a);
+
+    expect((await alice.json("/api/training/machines")).data.machines.map((m: any) => m.serial)).toEqual(["6004AA"]);
+    const op = await alice.json("/api/training/course?machine=6004AA&track=operator");
+    expect(op.data.modules.map((m: any) => m.key)).toEqual(["use", "format"]);
+    // The operator course is the basics, with no check; the technician course has the rest and the check.
+    expect(op.data).toMatchObject({ lessons: 2, done: 0, complete: false, check: { available: false } });
+    expect((await alice.json("/api/training/check?machine=6004AA&track=operator")).status).toBe(404);
+    const mt = await alice.json("/api/training/course?machine=6004AA&track=maintenance");
+    expect(mt.data.modules.map((m: any) => m.key)).toEqual(["maintenance"]);
+    expect(mt.data.check.available).toBe(true);
+    expect((await alice.json("/api/training/course?machine=6005BB&track=operator")).status).toBe(404);
+
+    expect((await alice.json(`/api/training/lesson/${pa.h1}`)).data).toMatchObject({ title: "Switch the machine on", pages: [10, 11] });
+    expect((await alice.json(`/api/training/lesson/${pb.h1}`)).status).toBe(404);
+    const pic = await alice.fetch("/api/training/page/6004AA/10");
+    expect(pic.status).toBe(200);
+    expect(pic.headers.get("content-type")).toBe("image/jpeg");
+    expect(pic.headers.get("content-security-policy")).toContain("sandbox");
+    expect((await alice.fetch("/api/training/page/6005BB/10")).status).toBe(404);
+    expect((await alice.fetch("/api/training/page/6004AA/99")).status).toBe(404);
+
+    expect((await alice.json("/api/training/lesson", { body: { id: pb.h1 } })).status).toBe(404);
+    for (const l of op.data.modules.flatMap((m: any) => m.lessons)) expect((await alice.json("/api/training/lesson", { body: { id: l.id } })).status).toBe(200);
+    expect((await alice.json("/api/training/course?machine=6004AA&track=operator")).data).toMatchObject({ done: 2, complete: true });
+
+    // The check: answers never leave the server until an attempt is marked.
+    const check = await alice.json("/api/training/check?machine=6004AA&track=maintenance");
+    expect(check.status).toBe(200);
+    expect(JSON.stringify(check.data)).not.toContain("answer");
+    expect((await alice.json("/api/training/check", { body: { machine: "6004AA", track: "maintenance", answers: [0] } })).status).toBe(400);
+    const wrong = await alice.json("/api/training/check", { body: { machine: "6004AA", track: "maintenance", answers: check.data.questions.map(() => 9) } });
+    expect(wrong.data).toMatchObject({ score: 0, passed: false });
+    // Second attempt: learn the answers from the first marking of each new question set.
+    const again = await alice.json("/api/training/check?machine=6004AA&track=maintenance");
+    const key = await alice.json("/api/training/check", { body: { machine: "6004AA", track: "maintenance", answers: again.data.questions.map(() => 9) } });
+    const third = await alice.json("/api/training/check?machine=6004AA&track=maintenance");
+    const helpByCode = new Map<number, any>();
+    for (const q of third.data.questions) helpByCode.set(q.alarm, (await alice.json(`/api/alarms/6004AA/${q.alarm}`)).status);
+    expect(key.data.results.length).toBe(again.data.questions.length);
+    // Training alone doesn't open alarm help.
+    expect([...helpByCode.values()].every((s) => s === 404)).toBe(true);
+    // Another person at the company has their own record.
+    const bob = await customer(a);
+    expect((await bob.json("/api/training/course?machine=6004AA&track=operator")).data.done).toBe(0);
+    expect((await alice.json("/api/training/check", { body: { machine: "6005BB", track: "operator", answers: [] } })).status).toBe(404);
+  });
+
+  it("publishing again replaces the machine's content and removes pictures that are gone; taking it down removes it all", async () => {
+    const co = await company(["6006AA"]);
+    await publishContent("6006AA");
+    await modules(co, { alarms: true, training: true });
+    await adminCall("/files/howto/6006AA/30", { method: "PUT", raw: JPEG, type: "image/jpeg" });
+    await adminCall("/files/howto/6006AA/10", { method: "PUT", raw: JPEG, type: "image/jpeg" });
+    const c = await customer(co);
+    const again = await adminCall("/content/publish", { body: { serial: "6006AA", notes: [], alarms: [[100, "Only one left", null]], howtos: [{ id: hex("6006AAh1"), title: "Switch the machine on", area: "Use", from: 10, to: 10 }] } });
+    expect(again.data).toMatchObject({ alarms: 1, howtos: 1, pages: [10] });
+    expect(await env.PARTS_FILES.head("howto/6006AA/p0030.jpg")).toBeNull();
+    expect(await env.PARTS_FILES.head("howto/6006AA/p0010.jpg")).not.toBeNull();
+    expect((await c.json("/api/alarms?machine=6006AA")).data.results.length).toBe(1);
+    const notes = await env.PARTS_DB.prepare("SELECT COUNT(*) AS n FROM alarm_notes WHERE id LIKE ?").bind(`${hex("6006AAn").slice(0, 14)}%`).first<{ n: number }>();
+    expect(notes!.n).toBe(0);
+    expect((await adminCall("/content")).data.machines.find((m: any) => m.serial === "6006AA")).toMatchObject({ alarms: 1, howtos: 1 });
+    expect((await adminCall("/content/6006AA", { method: "DELETE" })).status).toBe(200);
+    expect(await env.PARTS_FILES.head("howto/6006AA/p0010.jpg")).toBeNull();
+    expect((await c.json("/api/alarms/machines")).data.machines).toEqual([]);
+    expect((await c.json("/api/training/machines")).data.machines).toEqual([]);
+  });
+
+  it("nothing here is reachable without signing in, and the publish door needs the key", async () => {
+    const anon = new Browser();
+    for (const p of ["/api/alarms?q=1", "/api/alarms/machines", "/api/alarms/6001AA/100", "/api/training/machines", "/api/training/course?machine=6001AA&track=operator", "/api/training/page/6001AA/10"]) {
+      expect((await anon.fetch(p)).status, p).toBe(401);
+    }
+    expect((await adminCall("/content", { key: null })).status).toBe(404);
+    expect((await adminCall("/content/publish", { key: "x".repeat(40), body: { serial: "6001AA" } })).status).toBe(404);
+  });
+});

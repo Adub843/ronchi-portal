@@ -31,8 +31,8 @@ customers.post("/", async (c) => {
 customers.patch("/:id", async (c) => {
   const u = requirePerm(c, "customers.manage");
   const b = await body(c);
-  const res = await partsCall(c.env, `/companies/${id(c.req.param("id"))}`, { method: "PATCH", body: { name: b.name, status: b.status, by: u.id } });
-  await audit(c.env.DB, { userId: u.id, action: "customer.company.update", targetType: "parts_company", targetId: c.req.param("id"), detail: { status: b.status }, ip: c.get("ip") });
+  const res = await partsCall(c.env, `/companies/${id(c.req.param("id"))}`, { method: "PATCH", body: { name: b.name, status: b.status, modules: b.modules, by: u.id } });
+  await audit(c.env.DB, { userId: u.id, action: "customer.company.update", targetType: "parts_company", targetId: c.req.param("id"), detail: { status: b.status, modules: b.modules }, ip: c.get("ip") });
   return c.json(res);
 });
 

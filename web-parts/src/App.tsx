@@ -12,6 +12,7 @@
 //   /lists            parts lists shared in my company
 //   /quotes           quote requests my company has sent
 //   /account          password, language, sign out
+//   /alarms, /training  alarm help and training for my machines (Learn.tsx), when switched on for my company
 //   /welcome#<token>  sign up from the link Ronchi America sent
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
@@ -19,6 +20,7 @@ import logoUrl from "./logo.png";
 import { api, type Me } from "./api";
 import { fmtTime, getLang, LANGS, setLang, t, useLang } from "./i18n";
 import { Link, navigate, usePath } from "./router";
+import { AlarmHelp, AlarmPage, Training } from "./Learn";
 import type { TreeSheet } from "../../web/catalog/CatalogTree";
 import { CatalogBrowse, Crumbs, levelFrom, SECTION_WORD, Tile, TilePage } from "../../web/catalog/Browse";
 import { IC, TILE } from "../../web/catalog/icons";
@@ -137,6 +139,8 @@ export function App() {
   else if (route === "/lists") page = <Lists />;
   else if (route === "/quotes") page = <Quotes />;
   else if (route === "/account") page = <Account me={me} onSignOut={refresh} />;
+  else if (parts[0] === "alarms" && me.modules?.alarms) page = parts[1] && parts[2] ? <AlarmPage key={route} serial={parts[1].toUpperCase()} code={parts[2]} /> : <AlarmHelp key="alarms" path={path} />;
+  else if (parts[0] === "training" && me.modules?.training) page = <Training rest={parts.slice(1)} />;
   else page = <Home />;
 
   return (
@@ -198,6 +202,8 @@ function TopBar({ me, cartCount, route, lang }: { me: Me; cartCount: number; rou
               <Link to="/cart">{cartCount ? t("Cart ({n})", { n: cartCount }) : t("Cart")}</Link>
               <Link to="/lists">{t("Lists")}</Link>
               <Link to="/quotes">{t("Quotes")}</Link>
+              {me.modules?.alarms && <Link to="/alarms">{t("Alarm help")}</Link>}
+              {me.modules?.training && <Link to="/training">{t("Training")}</Link>}
               <Link to="/account">{t("Account")}</Link>
             </nav>
           )}
@@ -212,6 +218,12 @@ function TopBar({ me, cartCount, route, lang }: { me: Me; cartCount: number; rou
           <datalist id="mh-serials">{list.map((x) => <option key={x.serial} value={x.serial}>{x.label ?? x.model ?? ""}</option>)}</datalist>
         </form>
         {serial && <Star kind="machine" refId={serial} on={fav.has("machine", serial)} onChange={fav.reload} />}
+        {(me.modules?.alarms || me.modules?.training) && (
+          <nav className="mh-links2" aria-label={t("Help for my machines")}>
+            {me.modules.alarms && <Link to="/alarms" current={route.startsWith("/alarms")}>{t("Alarm help")}</Link>}
+            {me.modules.training && <Link to="/training" current={route.startsWith("/training")}>{t("Training")}</Link>}
+          </nav>
+        )}
       </div>
       {open && (
         <div className="mh-panel">

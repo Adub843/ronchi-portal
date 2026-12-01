@@ -26,6 +26,7 @@ export interface Me {
   email: string;
   username: string | null;
   hasPassword: boolean;
+  modules: { alarms: boolean; training: boolean };
   role: "standard" | "buyer";
   company: string;
 }

@@ -122,3 +122,39 @@ a.btn{text-decoration:none;display:inline-block}
 body{background:var(--solid)}
 body::after{display:none}
 @media (max-width:640px){ .mh-brand b{display:none} .mh-lang select{max-width:80px} }
+
+/* ---------- Alarm help and training ---------- */
+.mh-links2{display:flex;gap:16px;margin-left:auto}
+.mh-links2 a{font:600 12.5px var(--body);color:var(--ink);text-decoration:none;padding:4px 0}
+.mh-links2 a:hover,.mh-links2 a[aria-current=page]{color:var(--accent)}
+.lr-find{align-items:flex-end;flex-wrap:wrap;gap:12px}
+.lr-find .field{min-width:200px}
+.lr-plain{color:var(--ink);text-decoration:none}
+.lr-help h2,.lr-help h3{margin:0 0 4px}
+.lr-help p{margin:0 0 4px}
+.lr-help ul,.lr-help ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:3px}
+.lr-courses{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.lr-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
+.lr-bar progress{flex:1 1 160px;max-width:320px;height:8px;accent-color:var(--accent)}
+.lr-ok{color:#15803d;font-weight:600}
+.lr-bad{color:#b91c1c;font-weight:600}
+.lr-lessons{list-style:none;margin:10px 0 0;padding:0}
+.lr-lessons li{border-top:1px solid var(--line);padding:9px 0;display:flex;gap:12px;align-items:center}
+.lr-lessons label{display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:13px}
+.lr-lessons input,.lr-q input{width:auto}
+.lr-title{flex:1;min-width:0;color:var(--ink);text-decoration:none;font-weight:500}
+.lr-title:hover{color:var(--accent)}
+.lr-q{border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;min-width:0;margin:0}
+.lr-q legend{font-weight:600;padding:0 6px}
+.lr-q p{margin:0}
+.lr-q label{display:flex;gap:8px;align-items:flex-start;padding:4px 6px;border-radius:6px;line-height:1.4}
+.lr-right{background:rgba(21,128,61,.14)}
+.lr-wrong{background:rgba(185,28,28,.12)}
+.lr-pages{display:flex;flex-direction:column;gap:10px;align-items:center}
+.lr-pages img{width:100%;max-width:900px;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.lr-sheet img{height:30px;width:auto;align-self:flex-start}
+.lr-sheet h1,.lr-sheet h3,.lr-sheet p{margin:0}
+.lr-sign{display:grid;grid-template-columns:1fr 1fr 140px;gap:24px;margin-top:40px}
+.lr-sign span{border-top:1px solid var(--ink);padding-top:6px;font-size:12px}
+@media (max-width:640px){.lr-lessons li{flex-wrap:wrap}.lr-title{flex:1 1 100%}.mh-links2{gap:12px}}
+@media print{header.mh{display:none!important}.lr-sheet{border:0;padding:0}}

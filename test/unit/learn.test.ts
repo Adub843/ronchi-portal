@@ -84,7 +84,9 @@ describe("guides in every language", () => {
   });
 
   it("says field service engineer, never tech or technician (or técnico / tecnico)", () => {
-    const words = JSON.stringify([AREAS, GUIDES]);
+    // "Technician course" is the name Aaron gave the second training course (2026-11-30: "we need to
+    // have the rest in technician training"). It names a course, not a Ronchi person.
+    const words = JSON.stringify([AREAS, GUIDES]).replace(/Technician course|curso de técnico|corso tecnico/gi, "");
     expect(words).not.toMatch(/\btech(s|nician|nicians)?\b|t[ée]cnic/i);
   });
 });
