@@ -25,6 +25,7 @@ export function Customers({ me }: { me: Me }) {
       setName("");
       setOpen(r.id);
       reload();
+      toast(r.assigned?.length ? t("Added. {n} machines were assigned from the SharePoint records. Check the list below.", { n: r.assigned.length }) : t("Added. No machine in the SharePoint records carries this customer name. Add the machine numbers by hand."));
     } catch (x) {
       toast((x as Error).message);
     }
@@ -53,6 +54,16 @@ function Company({ co, me, open, invite, onToggle, onChange }: { co: any; me: Me
   const [inv, setInv] = useState({ name: "", email: "", username: "", role: "standard" });
   const [linkUser, setLinkUser] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  const [found, setFound] = useState<{ serial: string; customer: string }[] | null>(null);
+  async function findMachines() {
+    try {
+      const r = await api(`/customers/machine-matches?name=${encodeURIComponent(co.name)}`);
+      setFound(r.machines);
+      const have = new Set(serials.split(/[\s,;]+/).filter(Boolean).map((x) => x.toUpperCase()));
+      const extra = r.machines.map((m: any) => m.serial.toUpperCase()).filter((x: string) => !have.has(x));
+      if (extra.length) setSerials([...serials.split(/[\s,;]+/).filter(Boolean), ...extra].join(", "));
+    } catch (x) { toast((x as Error).message); }
+  }
   const registry = useLoad(() => (open ? api("/machines") : Promise.resolve({ machines: [] })), [open]);
 
   const call = async (fn: () => Promise<unknown>, done?: string) => {
@@ -85,7 +96,13 @@ function Company({ co, me, open, invite, onToggle, onChange }: { co: any; me: Me
               method: "PUT",
               body: { machines: serials.split(/[\s,;]+/).filter(Boolean).map((serial) => ({ serial })) },
             }), t("Saved"))}>{t("Save machines")}</button>
+            <button className="btn" type="button" onClick={findMachines}>{t("Find their machines")}</button>
           </div>
+          {found && (
+            <p className="note-inline">{found.length
+              ? t("The SharePoint records give this customer {n} machines: {list}. New ones were added to the box. Press Save machines to keep them.", { n: found.length, list: found.map((m) => `${m.serial} (${m.customer})`).join(", ") })
+              : t("No machine in the SharePoint records carries this customer name. Add the machine numbers by hand.")}</p>
+          )}
           {co.machines.some((m: any) => !m.published_at) && (
             <p className="note-inline">{t("These machines have no published catalog yet. The customer still sees them, with a note that the catalog is being prepared: {list}", { list: co.machines.filter((m: any) => !m.published_at).map((m: any) => m.serial).join(", ") })}</p>
           )}
