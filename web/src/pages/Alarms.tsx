@@ -13,10 +13,11 @@ interface Variant {
   machines: { serial: string; id: string | null; customer: string | null; manual: string | null }[];
 }
 
-/** The manual's numbered steps come as one run of text ("1 Do this. 2 Do that."); show one per line. */
-function steps(text: string): string[] {
-  const parts = text.split(/\s(?=\d{1,2}\s+[A-Z])/).map((s) => s.trim()).filter(Boolean);
-  return parts.length > 1 ? parts : [text];
+/** The loader sends causes and steps one per line; show them as a list, or as plain text when there is one. */
+function Lines({ text, bullets }: { text: string; bullets?: boolean }) {
+  const parts = text.split("\n").map((s) => s.trim()).filter(Boolean);
+  if (parts.length < 2) return <>{text}</>;
+  return <ul className={bullets ? "al-causes" : "al-steps"}>{parts.map((s, k) => <li key={k}>{s}</li>)}</ul>;
 }
 
 function Detail({ code, machine }: { code: number; machine?: string }) {
@@ -33,8 +34,8 @@ function Detail({ code, machine }: { code: number; machine?: string }) {
             <dl className="al-dl">
               {v.note.description && <><dt>{t("What it means")}</dt><dd>{v.note.description}</dd></>}
               {v.note.consequence && <><dt>{t("What the machine does")}</dt><dd>{v.note.consequence}</dd></>}
-              {v.note.causes && <><dt>{t("Possible causes")}</dt><dd>{v.note.causes}</dd></>}
-              {v.note.procedure && <><dt>{t("What to do")}</dt><dd>{steps(v.note.procedure).length > 1 ? <ol className="al-steps">{steps(v.note.procedure).map((s, k) => <li key={k}>{s.replace(/^\d{1,2}\s+/, "")}</li>)}</ol> : v.note.procedure}</dd></>}
+              {v.note.causes && <><dt>{t("Possible causes")}</dt><dd><Lines text={v.note.causes} bullets /></dd></>}
+              {v.note.procedure && <><dt>{t("What to do")}</dt><dd><Lines text={v.note.procedure} /></dd></>}
             </dl>
           )}
           {!machine && (
