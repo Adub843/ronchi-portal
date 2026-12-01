@@ -157,7 +157,7 @@ export class ConnectHub extends DurableObject<Env> {
   private newCode(ws: WebSocket, me: Att) {
     const taken = new Set(this.sockets("host").map((w) => this.att(w).code));
     let code: string;
-    do { code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000_000).padStart(9, "0"); } while (taken.has(code));
+    do { code = randomCode(); } while (taken.has(code));
     me.code = code;
     ws.serializeAttachment(me);
     const result = { code, iceServers: STUN };
@@ -370,6 +370,14 @@ export class ConnectHub extends DurableObject<Env> {
     const times = [...(await this.all()).values()].flatMap((s) => Object.values(s.pending).map((p) => p.until));
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times) + 50);
   }
+}
+
+/** Nine random digits, every code equally likely (numbers past the last full block are drawn again). */
+function randomCode(): string {
+  const LIMIT = 4_000_000_000; // 4 x 10^9, the largest multiple of 10^9 a 32-bit number can reach
+  let n: number;
+  do { n = crypto.getRandomValues(new Uint32Array(1))[0]!; } while (n >= LIMIT);
+  return String(n % 1_000_000_000).padStart(9, "0");
 }
 
 function cleanPerms(input: unknown): Perms {
