@@ -1,0 +1,26 @@
+/* The tab bar of the customer program and the space under it. */
+#bar { position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 5; display: flex; align-items: center; gap: 14px;
+  padding: 0 16px; background: #15181c; color: #eceef1; border-bottom: 1px solid rgba(255,255,255,.08); }
+#bar .spacer { flex: 1; }
+#bar-brand .brand-mark img { height: 26px; }
+#bar-brand .brand-mark .product { color: #eceef1; font-size: 15px; }
+#tabs { display: flex; gap: 4px; height: 100%; align-items: stretch; }
+#tabs button { font: inherit; font-size: 14px; font-weight: 600; color: #b9c0c9; background: transparent; border: 0; padding: 0 14px; cursor: pointer;
+  border-bottom: 3px solid transparent; border-top: 3px solid transparent; }
+#tabs button:hover { color: #fff; }
+#tabs button[aria-selected="true"] { color: #fff; border-bottom-color: var(--accent, #e2001a); }
+#tabs button.help { color: #fff; }
+#tabs button.help .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #e2001a); margin-right: 8px; }
+#tabs button.help.live .dot { background: #fff; animation: barpulse 1.4s infinite; }
+#tabs button.help.live { background: var(--accent, #e2001a); }
+@keyframes barpulse { 50% { opacity: .25; } }
+.bar-tool { font: inherit; font-size: 12.5px; color: #b9c0c9; background: transparent; border: 1px solid rgba(255,255,255,.18); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+.bar-tool:hover { color: #fff; border-color: rgba(255,255,255,.4); }
+#app, #backdrop { top: 56px; }
+#app { position: fixed; left: 0; right: 0; bottom: 0; }
+#app > .view { height: 100%; }
+body.site #app, body.site #backdrop { display: none; }
+body:not(.site) .bar-tool { visibility: hidden; }
+#site-note { position: fixed; top: 56px; left: 0; right: 0; bottom: 0; z-index: 1; display: grid; place-items: center; text-align: center; padding: 30px; color: var(--muted); }
+#site-note[hidden] { display: none; }
+#site-note button { margin-top: 12px; }

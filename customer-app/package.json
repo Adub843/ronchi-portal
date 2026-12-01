@@ -1,0 +1,34 @@
+{
+  "name": "ronchi-customer-portal",
+  "productName": "Ronchi Portal",
+  "version": "0.2.0",
+  "description": "Ronchi Portal for customers: parts lookup, help center, alarm help, training and remote support",
+  "author": "Ronchi America",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "test:e2e": "node test/e2e.js"
+  },
+  "dependencies": {
+    "@nut-tree-fork/nut-js": "^4.2.6"
+  },
+  "devDependencies": {
+    "electron": "^45.3.2",
+    "electron-builder": "^26.18.0",
+    "playwright": "^1.65.1"
+  },
+  "build": {
+    "appId": "com.ronchiamerica.portal",
+    "productName": "Ronchi Portal",
+    "artifactName": "RonchiPortal-${version}-setup.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "asarUnpack": ["**/node_modules/@nut-tree-fork/**"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "shortcutName": "Ronchi Portal" },
+    "extraResources": [{ "from": "brand", "to": "brand" }],
+    "publish": null
+  }
+}

@@ -1,0 +1,38 @@
+# Builds the Windows installer of the customer program (customer-app/): Ronchi Portal for customers,
+# with parts lookup, help center and Get remote help. Started by hand, or by a tag like app-v0.2.0.
+name: Customer program
+on:
+  workflow_dispatch:
+  push:
+    tags: ['app-v*']
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: customer-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build installer
+        shell: bash
+        # Signing settings that are not configured must be removed, not left empty.
+        run: |
+          for name in CSC_LINK CSC_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then unset "$name"; fi
+          done
+          npx electron-builder --win --publish never
+        env:
+          # Code signing. Without these secrets the installer is built unsigned.
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RonchiPortal-setup
+          path: customer-app/dist/*.exe
+          if-no-files-found: error

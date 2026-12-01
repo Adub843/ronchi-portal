@@ -1,0 +1,13 @@
+{
+  "productName": "Ronchi Portal",
+  "company": "Ronchi America",
+  "tagline": "Parts, help and remote support for Ronchi filling and capping lines",
+  "accentColor": "#e2001a",
+  "serverUrl": "wss://ronchi-portal.business-console.workers.dev/connect/host",
+  "partsUrl": "https://ronchi-parts.business-console.workers.dev/",
+  "helpUrl": "https://ronchi-help.business-console.workers.dev/",
+  "websiteUrl": "",
+  "supportPhone": "",
+  "logoFile": "logo.webp",
+  "backgrounds": []
+}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' app: data: blob:; media-src 'self' blob: mediastream:; connect-src ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Ronchi Portal</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <!-- The tab bar. The customer sites show below it in their own views (src/main/main.js);
+       the Get remote help tab shows the Ronchi Connect screen built by js/customer-view.js. -->
+  <header id="bar">
+    <div id="bar-brand"></div>
+    <nav id="tabs" role="tablist" aria-label="Sections"></nav>
+    <span class="spacer"></span>
+    <button type="button" id="bar-back" class="bar-tool" title="Back">Back</button>
+    <button type="button" id="bar-reload" class="bar-tool" title="Reload this page">Reload</button>
+  </header>
+  <div id="backdrop" aria-hidden="true"></div>
+  <div id="site-note" hidden></div>
+  <div id="app"></div>
+  <div id="overlays"></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
