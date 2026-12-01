@@ -69,6 +69,13 @@ const WORDS: Record<string, Pair> = {
   "Name of each person trained": ["Nombre de cada persona formada", "Nome di ogni persona formata"],
   "Trained": ["Formado", "Formato"],
   "Grip open and close position": ["Posición de apertura y cierre de la pinza", "Posizione di apertura e chiusura della pinza"],
+  "Product pressure": ["Presión del producto", "Pressione del prodotto"],
+  "Adjusting the P.I.D. parameters": ["Ajuste de los parámetros P.I.D.", "Regolazione dei parametri P.I.D."],
+  "Flowmeter programming": ["Programación del caudalímetro", "Programmazione del flussimetro"],
+  "Liquid filling basics": ["Conceptos básicos del llenado de líquidos", "Nozioni di base sul riempimento dei liquidi"],
+  "Capping area": ["Área de tapado", "Area di tappatura"],
+  "Filling area": ["Área de llenado", "Area di riempimento"],
+  "Machine areas": ["Áreas de la máquina", "Aree della macchina"],
   "Signature": ["Firma", "Firma"],
 };
 export const TRAINING_ES: Record<string, string> = Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, v[0]]));

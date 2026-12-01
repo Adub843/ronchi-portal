@@ -121,9 +121,22 @@ function Sheet({ machine, track, user, onClose }: { machine: string; track: Trac
 // One tick column per line: the numbered name boxes came out (Aaron, 2026-12-01: "take it out").
 // Names and signatures of everyone trained go in the list at the bottom.
 const SHEET_PEOPLE = 6;
-// Lines every capper checklist has, whatever its manual says (Aaron, 2026-12-01: "grip open and close position ... add that").
-const CAPPER_LINES = ["Grip open and close position"];
-const isCapper = (machine: string, model: string | null) => /TP$/i.test(machine) || /capper|sirio|tappatrice/i.test(model ?? "");
+// Lines every checklist has by area, whatever the manual says (Aaron, 2026-12-01: "grip open and close
+// position ... add that", then "flowmeter programming, liquid filling basics, adjusting the P.I.D.
+// parameters, product pressure, filling area, capping area"). Fillers get the filling area, cappers
+// the capping area, a monoblock (MB) both.
+const AREAS: { title: string; lines: string[]; applies: (machine: string, model: string | null) => boolean }[] = [
+  {
+    title: "Filling area",
+    lines: ["Liquid filling basics", "Flowmeter programming", "Adjusting the P.I.D. parameters", "Product pressure"],
+    applies: (machine, model) => /(RI|MB|RM)$/i.test(machine) || /filler|exacta|riempitrice|monoblock/i.test(model ?? ""),
+  },
+  {
+    title: "Capping area",
+    lines: ["Grip open and close position"],
+    applies: (machine, model) => /(TP|MB)$/i.test(machine) || /capper|sirio|tappatrice|monoblock/i.test(model ?? ""),
+  },
+];
 function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => void }) {
   const op = useLoad(() => api(`/training/sheet?machine=${encodeURIComponent(machine)}&track=operator`), [machine]);
   const te = useLoad(() => api(`/training/sheet?machine=${encodeURIComponent(machine)}&track=maintenance`), [machine]);
@@ -165,11 +178,21 @@ function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => 
                   <tr key={m.key} className="tr-sheet-group"><td colSpan={2}>{t(m.title)}</td></tr>,
                   ...m.lessons.map((l) => <tr key={l.id}><td>{l.title}</td><td className="tr-sheet-box"><i /></td></tr>),
                 ])}
-                {k.track === "operator" && isCapper(machine, model) && CAPPER_LINES.map((l) => <tr key={l}><td>{t(l)}</td><td className="tr-sheet-box"><i /></td></tr>)}
                 {[1, 2, 3].map((n) => <tr key={`w${n}`}><td className="tr-sheet-write">{n === 1 ? t("Other (write in)") : " "}</td><td className="tr-sheet-box"><i /></td></tr>)}
               </tbody>
             </table>
           ))}
+          {AREAS.some((a) => a.applies(machine, model)) && (
+            <table className="tr-sheet-grid">
+              <thead><tr><th className="tr-sheet-line">{t("Machine areas")}</th><th className="tr-sheet-done">{t("Trained")}</th></tr></thead>
+              <tbody>
+                {AREAS.filter((a) => a.applies(machine, model)).map((a) => [
+                  <tr key={a.title} className="tr-sheet-group"><td colSpan={2}>{t(a.title)}</td></tr>,
+                  ...a.lines.map((l) => <tr key={l}><td>{t(l)}</td><td className="tr-sheet-box"><i /></td></tr>),
+                ])}
+              </tbody>
+            </table>
+          )}
           <table className="tr-sheet-people">
             <thead><tr><th>{t("Name of each person trained")}</th><th>{t("Signature")}</th></tr></thead>
             <tbody>{Array.from({ length: SHEET_PEOPLE }, (_, n) => <tr key={n}><td /><td /></tr>)}</tbody>
