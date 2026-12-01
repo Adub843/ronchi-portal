@@ -31,9 +31,13 @@ export function SoftwareShelf({ me }: { me: Me }) {
   const { data, error, reload } = useLoad<{ packages: Pkg[] }>(() => (can(me, "software.view") ? api("/software") : Promise.resolve({ packages: [] })), []);
   const [open, setOpen] = useState<Pkg | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [find, setFind] = useState("");
   if (!can(me, "software.view")) return null;
-  const list = data?.packages ?? [];
-  if (data && !list.length && !can(me, "software.manage")) return null;
+  const all = data?.packages ?? [];
+  // Every word typed must be in the name or the description.
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = words.length ? all.filter((p) => words.every((w) => `${p.name} ${p.description ?? ""}`.toLowerCase().includes(w))) : all;
+  if (data && !all.length && !can(me, "software.manage")) return null;
   return (
     <section className="panel sw-shelf" aria-labelledby="sw-h">
       <div className="row sw-shelf-head">
@@ -49,7 +53,9 @@ export function SoftwareShelf({ me }: { me: Me }) {
         )}
       </div>
       <ErrorNote error={error} />
-      {data && !list.length && <Empty>{t("No software yet. Press Manage software to make the first package.")}</Empty>}
+      {all.length > 8 && <input className="panel sw-find" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t("Search software by name")} aria-label={t("Search software by name")} />}
+      {data && !all.length && <Empty>{t("No software yet. Press Manage software to make the first package.")}</Empty>}
+      {!!all.length && !list.length && <Empty>{t("No software matches.")}</Empty>}
       <div className="sw-tiles">
         {list.map((p) => (
           <button key={p.id} className="sw-tile" onClick={() => setOpen(p)}>
@@ -325,7 +331,7 @@ export function SoftwareManage({ me }: { me: Me }) {
         <p className={`small-note sw-connection${data.sharepoint ? " on" : ""}`}>
           {data.sharepoint
             ? t("SharePoint connection: on. Downloads come through the portal, so staff don't need SharePoint access, and whole folders can be linked at once.")
-            : t("SharePoint connection: not set up yet. Downloads open SharePoint with each person's own Microsoft sign-in. An admin can turn it on later (docs/SHAREPOINT.md).")}
+            : t("SharePoint connection: not set up yet. Downloads open SharePoint with each person's own Microsoft sign-in. An admin can turn it on later.")}
         </p>
       )}
       <div className="sw-manage">

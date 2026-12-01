@@ -164,7 +164,7 @@ export function People({ me }: { me: Me }) {
                 <td><div className="acts">
                   {adjustable && <button className={`btn small${open === u.id ? " on" : ""}`} aria-expanded={open === u.id} onClick={() => setOpen(open === u.id ? null : u.id)}>{t("Access")}</button>}
                   <button className="btn small" onClick={() => signOutAll(u.id)}>{t("Sign out everywhere")}</button>
-                  {u.status === "active" && <button className="btn small" title={t("Their old password stops working and their next sign-in asks them to choose a new one.")} onClick={() => resetPassword(u)}>{t("Reset password")}</button>}
+                  {u.status === "active" && u.id !== me.id && <button className="btn small" title={t("Their old password stops working and their next sign-in asks them to choose a new one.")} onClick={() => resetPassword(u)}>{t("Reset password")}</button>}
                   {u.id !== me.id && (
                     <button className="btn small" title={t("Blocks sign-in for now. They stay on the list.")} onClick={() => update(u.id, { status: u.status === "active" ? "disabled" : "active" })}>{u.status === "active" ? t("Disable") : t("Re-enable")}</button>
                   )}
