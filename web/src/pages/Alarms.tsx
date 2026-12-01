@@ -22,7 +22,8 @@ function Lines({ text, bullets }: { text: string; bullets?: boolean }) {
 
 function Detail({ code, machine }: { code: number; machine?: string }) {
   const { data, error } = useLoad(() => api(`/alarms/code/${code}${machine ? `?machine=${encodeURIComponent(machine)}` : ""}`), [code, machine]);
-  const variants: Variant[] = data?.variants ?? [];
+  // versions with a cause and fix page first
+  const variants: Variant[] = [...(data?.variants ?? [])].sort((a: Variant, b: Variant) => Number(!!b.note) - Number(!!a.note));
   return (
     <div className="al-detail">
       <ErrorNote error={error} />
