@@ -8,6 +8,7 @@ import { StatusPill } from "./ChangeParts";
 import { LinkedShipments } from "./Shipping";
 import { JobStatusPill } from "./Jobs";
 import { SoftwarePicker } from "./Software";
+import { MachineAlarms } from "./Alarms";
 
 export function Machines({ me }: { me: Me }) {
   const [q, setQ] = useState("");
@@ -156,6 +157,7 @@ export function MachinePage({ id, me }: { id: string; me: Me }) {
               {software && <SoftwarePicker pkg={software} onClose={() => setSoftware(null)} />}
             </div>
           )}
+          {can(me, "kb.view") && <MachineAlarms serial={m.serial} />}
           {data.service && data.service.length > 0 && (
             <div className="panel" style={{ gridColumn: "1 / -1" }}>
               <h2>{t("Service history")}</h2>

@@ -14,6 +14,7 @@ import { sameText, sha256Hex } from "../../shared/crypto";
 import type { AppEnv } from "../env";
 import { audit } from "../lib/db";
 import { fail } from "../lib/http";
+import { importAlarms } from "./alarms";
 import { importManual, linkSheetModel, removeSheetModel, saveSheetFile, sheetById } from "./catalog";
 
 export const catalogLoader = new Hono<AppEnv>();
@@ -83,4 +84,9 @@ catalogLoader.put("/sheets/:id/drawing", async (c) => {
   const type = (c.req.header("content-type") ?? "").split(";")[0]!.trim();
   await saveSheetFile(c.env, s, "drawing", type, await c.req.arrayBuffer(), { w: Number(c.req.query("w")), h: Number(c.req.query("h")) }, { userId: null, ip: c.get("ip"), action: "catalog.drawing.load" });
   return c.json({ ok: true });
+});
+
+/** Save alarm lists and their help pages read from the manuals on the PC (routes/alarms.ts). */
+catalogLoader.post("/alarms", async (c) => {
+  return c.json(await importAlarms(c.env.DB, await c.req.json().catch(() => null), { userId: null, ip: c.get("ip") }));
 });

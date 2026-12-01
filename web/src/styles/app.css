@@ -792,3 +792,22 @@ nav.side .menu-pop{min-width:200px}
 @media (max-width:640px){.pq-fields{grid-template-columns:1fr}}
 @media (max-width:820px){.pq-fab{right:12px;bottom:calc(74px + env(safe-area-inset-bottom,0px))}.pq-panel{bottom:calc(126px + env(safe-area-inset-bottom,0px));max-height:calc(100vh - 200px)}}
 @media print{.pq-fab,.pq-panel{display:none}}
+
+/* Alarm help from the manuals: Knowledge base tab and the block on a machine's page */
+.al{display:flex;flex-direction:column;gap:12px;min-width:0}
+.al-search{display:flex;gap:8px;flex-wrap:wrap}
+.al-search input{flex:1 1 240px;min-width:0;font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--solid);color:var(--ink)}
+.al-search .al-machine{flex:0 1 220px}
+.al-count,.al-src{margin:0;font-size:12.5px}
+.al-pick{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0}
+.al-list tr.on td{background:var(--info-soft)}
+.al-open>td{padding:0 0 6px}
+.al-detail{padding:10px 14px 4px;display:flex;flex-direction:column;gap:14px;white-space:normal}
+.al-variant h3{margin:0 0 8px;font-size:15px}
+.al-dl{display:grid;grid-template-columns:minmax(120px,170px) minmax(0,1fr);gap:8px 14px;margin:0 0 8px}
+.al-dl dt{font-weight:600;color:var(--muted);font-size:12.5px}
+.al-dl dd{margin:0;line-height:1.45}
+.al-steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.al-causes{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:2px}
+.al-on{margin:0 0 4px;font-size:13px;line-height:1.5}
+@media (max-width:640px){.al-dl{grid-template-columns:1fr;gap:2px 0}.al-dl dd{margin-bottom:8px}.al-search .al-machine{flex:1 1 160px}}
