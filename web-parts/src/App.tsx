@@ -11,9 +11,9 @@
 //   /cart             my carts; send one to Ronchi America as a quote request
 //   /lists            parts lists shared in my company
 //   /quotes           quote requests my company has sent
-//   /account          add a device, language, sign out
+//   /account          password, language, sign out
 //   /welcome#<token>  sign up from the link Ronchi America sent
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import logoUrl from "./logo.png";
 import { api, type Me } from "./api";
@@ -246,11 +246,46 @@ function QtyCart({ code, serial, qty }: { code: string; serial: string | null; q
 
 // ---------- signing in ----------
 
+function LangRow({ lang }: { lang: Lang }) {
+  return (
+    <div className="row" role="radiogroup" aria-label={t("Language")}>
+      {LANGS.map((l) => <button key={l.id} type="button" className="linkish" role="radio" aria-checked={lang === l.id} onClick={() => setLang(l.id)}>{l.name}</button>)}
+    </div>
+  );
+}
+
+/** A password box with a Show password switch. */
+function PasswordField({ id, label, value, onChange, fresh }: { id: string; label: string; value: string; onChange: (v: string) => void; fresh?: boolean }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={fresh ? "new-password" : "current-password"} required minLength={fresh ? 8 : 1} maxLength={200} />
+      <label className="row showpw"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> {t("Show password")}</label>
+    </div>
+  );
+}
+
 function SignIn({ onDone }: { onDone: () => void }) {
   const lang = useLang();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function signIn() {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  async function signIn(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/auth/password/login", { body: { username, password } });
+      onDone();
+    } catch (x) {
+      setError((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function passkey() {
     setBusy(true);
     setError(null);
     try {
@@ -267,35 +302,56 @@ function SignIn({ onDone }: { onDone: () => void }) {
   }
   return (
     <div className="center">
-      <div className="panel signin">
+      <form className="panel signin" onSubmit={signIn}>
         <img src={logoUrl} alt="Ronchi" />
         <div>
           <h1>Ronchi Parts</h1>
-          <p className="sub">{t("Spare parts catalog for your Ronchi machines. Sign in with Face ID, your fingerprint, Windows Hello or your device PIN.")}</p>
+          <p className="sub">{t("Spare parts catalog for your Ronchi machines.")}</p>
         </div>
-        <button className="btn primary" onClick={signIn} disabled={busy}>{busy ? t("Waiting for your passkey…") : t("Sign in with passkey")}</button>
+        <div className="field">
+          <label htmlFor="si-user">{t("Username")}</label>
+          <input id="si-user" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={254} />
+        </div>
+        <PasswordField id="si-pass" label={t("Password")} value={password} onChange={setPassword} />
+        <button className="btn primary" type="submit" disabled={busy}>{busy ? t("Signing in…") : t("Sign in")}</button>
         <Err error={error} />
-        <p className="muted">{t("No login yet, or on a new phone? Ask Ronchi America for a sign-up link.")}</p>
-        <div className="row" role="radiogroup" aria-label={t("Language")}>
-          {LANGS.map((l) => <button key={l.id} type="button" className="linkish" role="radio" aria-checked={lang === l.id} onClick={() => setLang(l.id)}>{l.name}</button>)}
-        </div>
-      </div>
+        <p className="muted">{t("No login yet, or forgot your password? Ask Ronchi America for a sign-in link.")}</p>
+        <button type="button" className="linkish" onClick={passkey} disabled={busy}>{t("Sign in with a passkey instead")}</button>
+        <LangRow lang={lang} />
+      </form>
     </div>
   );
 }
 
 function Welcome({ onDone }: { onDone: () => void }) {
   const [token] = useState(() => location.hash.slice(1));
-  const [invite, setInvite] = useState<{ name: string; email: string; addingDevice: boolean } | null>(null);
+  const [invite, setInvite] = useState<{ name: string; email: string; username: string | null; addingDevice: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
   useEffect(() => {
     // Take the token out of the address bar straight away.
     history.replaceState(null, "", "/welcome");
     if (!token) return setError(t("This sign-up link isn't complete. Open it again from the message you were sent."));
     api("/auth/invite/check", { body: { token } }).then(setInvite, (e: Error) => setError(e.message));
   }, [token]);
-  async function create() {
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    if (password !== again) return setError(t("The two passwords don't match."));
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/auth/password/setup", { body: { token, password } });
+      navigate("/");
+      onDone();
+    } catch (x) {
+      setError((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function passkey() {
     setBusy(true);
     setError(null);
     try {
@@ -313,21 +369,26 @@ function Welcome({ onDone }: { onDone: () => void }) {
   }
   return (
     <div className="center">
-      <div className="panel signin">
+      <form className="panel signin" onSubmit={create}>
         <img src={logoUrl} alt="Ronchi" />
         {invite ? (
           <>
             <div>
-              <h1>{invite.addingDevice ? t("Add this device") : t("Welcome, {name}", { name: invite.name.split(" ")[0]! })}</h1>
-              <p className="sub">{invite.addingDevice
-                ? t("Create a passkey on this phone or computer so you can sign in here too.")
-                : t("Your Ronchi Parts login is {email}. Create a passkey to finish: you'll sign in with Face ID, your fingerprint or your device PIN. No password.", { email: invite.email })}</p>
+              <h1>{invite.addingDevice ? t("Choose a new password") : t("Welcome, {name}", { name: invite.name.split(" ")[0]! })}</h1>
+              <p className="sub">{t("Your username is shown below. Choose a password of at least 8 characters. You will sign in with these two from now on.")}</p>
             </div>
-            <button className="btn primary" onClick={create} disabled={busy}>{busy ? t("Follow the prompt on your device…") : t("Create my passkey")}</button>
+            <div className="field">
+              <label htmlFor="we-user">{t("Username")}</label>
+              <input id="we-user" readOnly value={invite.username ?? invite.email} autoComplete="username" />
+            </div>
+            <PasswordField id="we-pass" label={t("Password")} value={password} onChange={setPassword} fresh />
+            <PasswordField id="we-again" label={t("Password again")} value={again} onChange={setAgain} fresh />
+            <button className="btn primary" type="submit" disabled={busy}>{busy ? t("Saving…") : t("Save and sign in")}</button>
+            <button type="button" className="linkish" onClick={passkey} disabled={busy}>{t("Use a passkey instead")}</button>
           </>
         ) : !error && <p className="muted">{t("Checking your link…")}</p>}
         <Err error={error} />
-      </div>
+      </form>
     </div>
   );
 }
@@ -893,24 +954,49 @@ function Quote({ id }: { id: string }) {
 
 function Account({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const lang = useLang();
-  const [link, setLink] = useState<string | null>(null);
   return (
     <>
-      <Head title={me.name} sub={`${me.email} · ${me.company}`} />
+      <Head title={me.name} sub={`${me.username ? `${me.username} · ` : ""}${me.email} · ${me.company}`} />
       <div className="panel stack">
         <h2>{t("Language")}</h2>
         <div className="row">{LANGS.map((l) => <button key={l.id} className="btn" aria-pressed={lang === l.id} onClick={() => setLang(l.id)}>{l.name}</button>)}</div>
       </div>
-      <div className="panel stack">
-        <h2>{t("Sign in on another device")}</h2>
-        <p className="muted">{t("Make a one-time link, open it on your other phone or computer within an hour, and create a passkey there.")}</p>
-        <div><button className="btn" onClick={async () => { const r = await api("/auth/add-device", { body: {} }); setLink(r.link); }}>{t("Make a link")}</button></div>
-        {link && <div className="row"><input readOnly value={link} style={{ flex: 1 }} onFocus={(e) => e.target.select()} aria-label={t("Link")} /><button className="btn" onClick={() => navigator.clipboard.writeText(link).then(() => toast(t("Copied")))}>{t("Copy")}</button></div>}
-      </div>
+      <ChangePassword me={me} />
       <div className="panel stack">
         <p className="muted">{me.role === "buyer" ? t("You can send quote requests for your company.") : t("A buyer at your company sends quote requests. Ask Ronchi America if you need to send them too.")}</p>
         <div><button className="btn danger" onClick={async () => { await api("/auth/logout", { body: {} }); navigate("/"); onSignOut(); }}>{t("Sign out")}</button></div>
       </div>
     </>
+  );
+}
+
+function ChangePassword({ me }: { me: Me }) {
+  const [current, setCurrent] = useState("");
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [has, setHas] = useState(me.hasPassword);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (password !== again) return setError(t("The two passwords don't match."));
+    setError(null);
+    try {
+      await api("/auth/password/change", { body: { current, password } });
+      setCurrent(""); setPassword(""); setAgain(""); setHas(true);
+      toast(t("Password saved. Your other devices were signed out."));
+    } catch (x) {
+      setError((x as Error).message);
+    }
+  }
+  return (
+    <form className="panel stack" onSubmit={save}>
+      <h2>{has ? t("Change password") : t("Choose a password")}</h2>
+      {!has && <p className="muted">{t("You sign in with a passkey today. Choose a password to sign in with your username on any device.")}</p>}
+      {has && <PasswordField id="cp-cur" label={t("Current password")} value={current} onChange={setCurrent} />}
+      <PasswordField id="cp-new" label={t("New password")} value={password} onChange={setPassword} fresh />
+      <PasswordField id="cp-again" label={t("Password again")} value={again} onChange={setAgain} fresh />
+      <Err error={error} />
+      <div><button className="btn primary" type="submit">{t("Save password")}</button></div>
+    </form>
   );
 }

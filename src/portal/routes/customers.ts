@@ -54,7 +54,7 @@ customers.put("/:id/machines", async (c) => {
 customers.post("/:id/invites", async (c) => {
   const u = requirePerm(c, "customers.invite");
   const b = await body(c);
-  const res = await partsCall(c.env, `/companies/${id(c.req.param("id"))}/invites`, { body: { email: b.email, name: b.name, role: b.role, by: u.id } });
+  const res = await partsCall(c.env, `/companies/${id(c.req.param("id"))}/invites`, { body: { email: b.email, name: b.name, username: b.username, role: b.role, by: u.id } });
   await audit(c.env.DB, { userId: u.id, action: "customer.invite", targetType: "parts_company", targetId: c.req.param("id"), detail: { role: b.role }, ip: c.get("ip") });
   return c.json(res);
 });

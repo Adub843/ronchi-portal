@@ -1,7 +1,8 @@
-// Customer sign-in: passkeys only, the same way staff sign in.
-// Ronchi America staff make an invite in the portal -> the customer opens the link -> creates a
-// passkey (Face ID, fingerprint, Windows Hello or a security key) -> signed in. No passwords to steal.
-// Lost phone: staff send a new link; "Add another device" makes one for the signed-in person.
+// Customer sign-in: a username and a password, the same way staff sign in (Aaron, 2026-11-30).
+// Ronchi America staff make a one-time link in the portal -> the customer opens it and chooses
+// their own password -> signed in. Nobody at Ronchi ever sees or sets a customer's password.
+// Forgot it: staff send a new link, and the person chooses a new one.
+// Passkeys made before this still work ("Sign in with a passkey instead").
 import { Hono, type Context } from "hono";
 import {
   generateAuthenticationOptions,
@@ -12,26 +13,54 @@ import {
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 import { fromBase64Url, randomId, randomToken, sha256Hex, toBase64Url } from "../../shared/crypto";
+import { checkPassword, hashPassword, passwordProblem } from "../../shared/password";
 import type { PartsApp, PartsEnv } from "../env";
 import { addSeconds, audit, body, fail, now, requireCustomer } from "../lib/http";
 import { endSession, startSession } from "../lib/session";
 
 const CHALLENGE_SECONDS = 300;
 
+export const USERNAME = /^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/;
+const WRONG = "That username or password isn't right.";
+const MAX_FAILS = 8;
+const LOCK_SECONDS = 15 * 60;
+
+/** A free username made from the person's name: "Dana Ruiz" -> druiz, druiz2, ... */
+export async function freeUsername(db: D1Database, name: string, exceptUserId?: string | null): Promise<string> {
+  const words = name.normalize("NFD").replace(/[^A-Za-z0-9 ]+/g, "").toLowerCase().split(/\s+/).filter(Boolean);
+  let base = words.length > 1 ? words[0]![0]! + words[words.length - 1]! : (words[0] ?? "");
+  base = base.slice(0, 30);
+  if (base.length < 3) base = `${base}user`.slice(0, 30);
+  for (let i = 1; i < 500; i++) {
+    const tryName = i === 1 ? base : `${base}${i}`;
+    if (!(await usernameTaken(db, tryName, exceptUserId))) return tryName;
+  }
+  return `${base}${randomId().slice(0, 6).toLowerCase().replace(/[^a-z0-9]/g, "x")}`;
+}
+
+/** Taken by another person, or held by a link that is still open for someone else. */
+export async function usernameTaken(db: D1Database, username: string, exceptUserId?: string | null): Promise<boolean> {
+  const u = await db.prepare("SELECT id FROM users WHERE username = ?").bind(username).first<{ id: string }>();
+  if (u && u.id !== exceptUserId) return true;
+  const i = await db.prepare("SELECT user_id FROM invites WHERE username = ? AND used_at IS NULL AND expires_at > ? AND (user_id IS NULL OR user_id <> ?)")
+    .bind(username, now(), exceptUserId ?? "").first();
+  return !!i;
+}
+
 interface InviteRow {
-  id: string; company_id: string; email: string; name: string; role: string;
+  id: string; company_id: string; email: string; name: string; role: string; username: string | null;
   expires_at: string; used_at: string | null; user_id: string | null; company_status: string;
 }
 
 /** Make a one-time sign-up link. The token sits after "#" so it never reaches server logs. */
 export async function createCustomerInvite(
   env: PartsEnv,
-  o: { companyId: string; email: string; name: string; role: string; userId?: string; hours?: number },
+  o: { companyId: string; email: string; name: string; role: string; userId?: string; hours?: number; username?: string | null },
 ): Promise<string> {
   const token = randomToken();
   const t = now();
-  await env.PARTS_DB.prepare("INSERT INTO invites (id, company_id, email, name, role, token_hash, created_at, expires_at, user_id) VALUES (?,?,?,?,?,?,?,?,?)")
-    .bind(randomId(), o.companyId, o.email, o.name, o.role, await sha256Hex(token), t, addSeconds(t, (o.hours ?? 7 * 24) * 3600), o.userId ?? null)
+  await env.PARTS_DB.prepare("INSERT INTO invites (id, company_id, email, name, role, token_hash, created_at, expires_at, user_id, username) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    .bind(randomId(), o.companyId, o.email, o.name, o.role, await sha256Hex(token), t, addSeconds(t, (o.hours ?? 7 * 24) * 3600), o.userId ?? null, o.username ?? null)
     .run();
   return `${env.ORIGIN}/welcome#${token}`;
 }
@@ -39,7 +68,7 @@ export async function createCustomerInvite(
 async function findInvite(db: D1Database, token: unknown): Promise<InviteRow> {
   if (typeof token !== "string" || token.length < 20 || token.length > 100) fail(400, "This sign-up link isn't valid.");
   const row = await db.prepare(
-    `SELECT i.id, i.company_id, i.email, i.name, i.role, i.expires_at, i.used_at, i.user_id, c.status AS company_status
+    `SELECT i.id, i.company_id, i.email, i.name, i.role, i.username, i.expires_at, i.used_at, i.user_id, c.status AS company_status
        FROM invites i JOIN companies c ON c.id = i.company_id WHERE i.token_hash = ?`,
   ).bind(await sha256Hex(token)).first<InviteRow>();
   if (!row || row.company_status !== "active") fail(404, "This sign-up link isn't valid.");
@@ -66,13 +95,104 @@ export const auth = new Hono<PartsApp>();
 
 auth.get("/me", (c) => {
   const u = c.get("user");
-  return c.json({ user: u ? { id: u.id, name: u.name, email: u.email, role: u.role, company: u.companyName } : null });
+  return c.json({ user: u ? { id: u.id, name: u.name, email: u.email, username: u.username, hasPassword: u.hasPassword, role: u.role, company: u.companyName } : null });
 });
 
 auth.post("/invite/check", async (c) => {
   await rateLimit(c);
   const inv = await findInvite(c.env.PARTS_DB, (await body(c)).token);
-  return c.json({ name: inv.name, email: inv.email, addingDevice: !!inv.user_id });
+  const mine = inv.user_id ? await c.env.PARTS_DB.prepare("SELECT username FROM users WHERE id = ?").bind(inv.user_id).first<{ username: string | null }>() : null;
+  return c.json({ name: inv.name, email: inv.email, username: mine?.username ?? inv.username, addingDevice: !!inv.user_id });
+});
+
+/**
+ * Finish a one-time link by choosing a password. A new person gets their login; someone who already
+ * has one (a "new sign-in link") gets a new password and is signed out everywhere else.
+ */
+auth.post("/password/setup", async (c) => {
+  await rateLimit(c);
+  const b = await body(c);
+  const db = c.env.PARTS_DB;
+  const inv = await findInvite(db, b.token);
+  const t = now();
+  let userId = inv.user_id;
+  const existing = userId ? await db.prepare("SELECT username FROM users WHERE id = ?").bind(userId).first<{ username: string | null }>() : null;
+  if (!userId && (await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(inv.email).first())) fail(409, "Someone with this email already has a login.");
+  let username = existing?.username ?? inv.username;
+  if (!username || (await db.prepare("SELECT 1 FROM users WHERE username = ? AND id <> ?").bind(username, userId ?? "").first())) username = await freeUsername(db, inv.name, userId);
+  const problem = passwordProblem(b.password, username);
+  if (problem) fail(400, problem);
+  const hash = await hashPassword(b.password as string);
+  // The link is used up first, so two people racing on one link can't both finish.
+  const used = await db.prepare("UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(t, inv.id).run();
+  if (!used.meta.changes) fail(410, "This sign-up link has already been used. Ask Ronchi America for a new one.");
+  const newUser = !userId;
+  if (!userId) {
+    userId = randomId();
+    await db.prepare("INSERT INTO users (id, company_id, email, name, role, status, created_at, updated_at, username, password_hash, password_set_at) VALUES (?,?,?,?,?, 'active', ?,?,?,?,?)")
+      .bind(userId, inv.company_id, inv.email, inv.name, inv.role, t, t, username, hash, t).run();
+  } else {
+    await db.batch([
+      db.prepare("UPDATE users SET username = ?, password_hash = ?, password_set_at = ?, failed_logins = 0, locked_until = NULL, updated_at = ? WHERE id = ?").bind(username, hash, t, t, userId),
+      db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
+    ]);
+  }
+  await db.prepare("UPDATE invites SET user_id = ? WHERE id = ?").bind(userId, inv.id).run();
+  await audit(db, { userId, companyId: inv.company_id, action: newUser ? "user.signup" : "password.set", ip: c.get("ip") });
+  await startSession(c, userId);
+  return c.json({ ok: true, username });
+});
+
+/** Sign in with a username (or the login's email) and a password. */
+auth.post("/password/login", async (c) => {
+  await rateLimit(c);
+  const b = await body(c);
+  const db = c.env.PARTS_DB;
+  const login = typeof b.username === "string" ? b.username.trim().slice(0, 254) : "";
+  const password = typeof b.password === "string" ? b.password.slice(0, 200) : "";
+  const u = login
+    ? await db.prepare(
+        `SELECT u.id, u.company_id, u.status, u.password_hash, u.failed_logins, u.locked_until, co.status AS company_status
+           FROM users u JOIN companies co ON co.id = u.company_id WHERE u.username = ? OR u.email = ? ORDER BY (u.username = ?) DESC LIMIT 1`,
+      ).bind(login, login, login).first<{ id: string; company_id: string; status: string; password_hash: string | null; failed_logins: number; locked_until: string | null; company_status: string }>()
+    : null;
+  if (!u || u.status !== "active" || u.company_status !== "active" || !u.password_hash) {
+    await checkPassword(password, null);
+    await audit(db, { userId: u?.id ?? null, companyId: u?.company_id ?? null, action: "login.failed", detail: { reason: u ? (u.password_hash ? "disabled" : "no_password") : "unknown_login" }, ip: c.get("ip") });
+    fail(401, WRONG);
+  }
+  if (u.locked_until && u.locked_until > now()) fail(429, "Too many wrong passwords. Wait 15 minutes, or ask Ronchi America for a new sign-in link.");
+  if (!(await checkPassword(password, u.password_hash))) {
+    const fails = u.failed_logins + 1;
+    await db.prepare("UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?")
+      .bind(fails >= MAX_FAILS ? 0 : fails, fails >= MAX_FAILS ? addSeconds(now(), LOCK_SECONDS) : null, u.id).run();
+    await audit(db, { userId: u.id, companyId: u.company_id, action: "login.failed", detail: { reason: "bad_password", locked: fails >= MAX_FAILS }, ip: c.get("ip") });
+    fail(401, WRONG);
+  }
+  await db.prepare("UPDATE users SET failed_logins = 0, locked_until = NULL, last_sign_in_at = ? WHERE id = ?").bind(now(), u.id).run();
+  await audit(db, { userId: u.id, companyId: u.company_id, action: "login", ip: c.get("ip") });
+  await startSession(c, u.id);
+  return c.json({ ok: true });
+});
+
+/** Change your own password. Your other devices are signed out. */
+auth.post("/password/change", async (c) => {
+  const me = requireCustomer(c);
+  await rateLimit(c);
+  const b = await body(c);
+  const db = c.env.PARTS_DB;
+  const row = await db.prepare("SELECT username, password_hash FROM users WHERE id = ?").bind(me.id).first<{ username: string | null; password_hash: string | null }>();
+  if (row?.password_hash && !(await checkPassword(typeof b.current === "string" ? b.current.slice(0, 200) : "", row.password_hash))) fail(400, "Your current password isn't right.");
+  const username = row?.username ?? (await freeUsername(db, me.name, me.id));
+  const problem = passwordProblem(b.password, username);
+  if (problem) fail(400, problem);
+  const t = now();
+  await db.batch([
+    db.prepare("UPDATE users SET username = ?, password_hash = ?, password_set_at = ?, failed_logins = 0, locked_until = NULL, updated_at = ? WHERE id = ?").bind(username, await hashPassword(b.password as string), t, t, me.id),
+    db.prepare("DELETE FROM sessions WHERE user_id = ? AND id_hash <> ?").bind(me.id, me.sessionHash),
+  ]);
+  await audit(db, { userId: me.id, companyId: me.companyId, action: "password.change", ip: c.get("ip") });
+  return c.json({ ok: true, username });
 });
 
 auth.post("/register/options", async (c) => {
@@ -127,8 +247,8 @@ auth.post("/register/verify", async (c) => {
   const userId = inv.user_id ?? (typeof b.userId === "string" && /^[A-Za-z0-9_-]{8,40}$/.test(b.userId) ? b.userId : randomId());
   const stmts: D1PreparedStatement[] = [];
   if (newUser) {
-    stmts.push(c.env.PARTS_DB.prepare("INSERT INTO users (id, company_id, email, name, role, status, created_at, updated_at) VALUES (?,?,?,?,?, 'active', ?,?)")
-      .bind(userId, inv.company_id, inv.email, inv.name, inv.role, t, t));
+    stmts.push(c.env.PARTS_DB.prepare("INSERT INTO users (id, company_id, email, name, role, status, created_at, updated_at, username) VALUES (?,?,?,?,?, 'active', ?,?,?)")
+      .bind(userId, inv.company_id, inv.email, inv.name, inv.role, t, t, inv.username && !(await usernameTaken(c.env.PARTS_DB, inv.username, userId)) ? inv.username : null));
   }
   stmts.push(
     c.env.PARTS_DB.prepare("INSERT INTO passkeys (id, user_id, public_key, counter, transports, created_at) VALUES (?,?,?,?,?,?)")
@@ -183,7 +303,10 @@ auth.post("/login/verify", async (c) => {
     await audit(c.env.PARTS_DB, { userId: pk.user_id, companyId: pk.company_id, action: "login.failed", detail: { reason: "bad_signature" }, ip: c.get("ip") });
     fail(401, "That passkey couldn't be checked.");
   }
-  await c.env.PARTS_DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").bind(result.authenticationInfo.newCounter, now(), pk.id).run();
+  await c.env.PARTS_DB.batch([
+    c.env.PARTS_DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").bind(result.authenticationInfo.newCounter, now(), pk.id),
+    c.env.PARTS_DB.prepare("UPDATE users SET last_sign_in_at = ? WHERE id = ?").bind(now(), pk.user_id),
+  ]);
   await audit(c.env.PARTS_DB, { userId: pk.user_id, companyId: pk.company_id, action: "login", ip: c.get("ip") });
   await startSession(c, pk.user_id);
   return c.json({ ok: true });

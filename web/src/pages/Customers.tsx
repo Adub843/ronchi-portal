@@ -1,6 +1,7 @@
 // Customer logins for the parts site, and the quote requests they send.
 // Each customer company sees only the machines listed here. People sign up with a one-time link
-// that staff send them (by email or text); they sign in with a passkey, never a password.
+// that staff send them (by email or text), choose their own password there, and then sign in with
+// their username and that password. Nobody at Ronchi sees or sets a customer's password.
 import { MakePartsOrder } from "./PartsOrders";
 import { StaffQuoteInbox } from "./PartsQuote";
 import { useState } from "react";
@@ -48,7 +49,8 @@ export function Customers({ me }: { me: Me }) {
 
 function Company({ co, open, invite, onToggle, onChange }: { co: any; open: boolean; invite: boolean; onToggle: () => void; onChange: () => void }) {
   const [serials, setSerials] = useState<string>(() => co.machines.map((m: any) => m.serial).join(", "));
-  const [inv, setInv] = useState({ name: "", email: "", role: "standard" });
+  const [inv, setInv] = useState({ name: "", email: "", username: "", role: "standard" });
+  const [linkUser, setLinkUser] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const registry = useLoad(() => (open ? api("/machines") : Promise.resolve({ machines: [] })), [open]);
 
@@ -90,11 +92,12 @@ function Company({ co, open, invite, onToggle, onChange }: { co: any; open: bool
           <h3>{t("People")}</h3>
           <div className="tbl">
             <table>
-              <thead><tr><th>{t("Name")}</th><th>{t("Email")}</th><th>{t("Can send quote requests")}</th><th>{t("Last sign-in")}</th><th /></tr></thead>
+              <thead><tr><th>{t("Name")}</th><th>{t("Username")}</th><th>{t("Email")}</th><th>{t("Can send quote requests")}</th><th>{t("Last sign-in")}</th><th /></tr></thead>
               <tbody>
                 {co.users.map((u: any) => (
                   <tr key={u.id}>
                     <td>{u.name}{u.status === "disabled" && <span className="cv-tag">{t("Turned off")}</span>}</td>
+                    <td className="mono">{u.username ?? "–"}{u.username && !u.has_password && <span className="cv-tag">{t("No password yet")}</span>}</td>
                     <td>{u.email}</td>
                     <td><input type="checkbox" disabled={!invite} checked={u.role === "buyer"} aria-label={t("Can send quote requests")} onChange={(e) => call(() => api(`/customers/users/${enc(u.id)}`, { method: "PATCH", body: { role: e.target.checked ? "buyer" : "standard" } }))} /></td>
                     <td>{u.last_sign_in ? fmtTime(u.last_sign_in) : "–"}</td>
@@ -103,6 +106,7 @@ function Company({ co, open, invite, onToggle, onChange }: { co: any; open: bool
                       <button className="btn small" onClick={() => call(async () => {
                         const r = await api(`/customers/${enc(co.id)}/invites`, { body: { name: u.name, email: u.email, role: u.role } });
                         setLink(r.link);
+                        setLinkUser(r.username ?? null);
                       })}>{t("New sign-in link")}</button>
                       <button className="btn small danger" onClick={() => call(() => api(`/customers/users/${enc(u.id)}`, { method: "PATCH", body: { status: u.status === "disabled" ? "active" : "disabled" } }))}>
                         {u.status === "disabled" ? t("Turn on") : t("Turn off")}
@@ -113,7 +117,7 @@ function Company({ co, open, invite, onToggle, onChange }: { co: any; open: bool
                 ))}
                 {co.invites.map((i: any) => (
                   <tr key={i.id} className="muted">
-                    <td>{i.name}</td><td>{i.email}</td><td>{i.role === "buyer" ? "✓" : ""}</td>
+                    <td>{i.name}</td><td className="mono">{i.username ?? "–"}</td><td>{i.email}</td><td>{i.role === "buyer" ? "✓" : ""}</td>
                     <td>{t("Invited, link expires {when}", { when: fmtTime(i.expires_at) })}</td>
                     <td>{invite && <button className="btn small" onClick={() => call(() => api(`/customers/invites/${enc(i.id)}`, { method: "DELETE" }), t("Link cancelled"))}>{t("Cancel link")}</button>}</td>
                   </tr>
@@ -126,17 +130,20 @@ function Company({ co, open, invite, onToggle, onChange }: { co: any; open: bool
             call(async () => {
               const r = await api(`/customers/${enc(co.id)}/invites`, { body: inv });
               setLink(r.link);
-              setInv({ name: "", email: "", role: "standard" });
+              setLinkUser(r.username ?? null);
+              setInv({ name: "", email: "", username: "", role: "standard" });
             });
           }}>
             <div className="field"><label htmlFor={`in-${co.id}`}>{t("Name")}</label><input id={`in-${co.id}`} required value={inv.name} onChange={(e) => setInv({ ...inv, name: e.target.value })} /></div>
             <div className="field"><label htmlFor={`ie-${co.id}`}>{t("Email")}</label><input id={`ie-${co.id}`} type="email" required value={inv.email} onChange={(e) => setInv({ ...inv, email: e.target.value })} /></div>
+            <div className="field"><label htmlFor={`iu-${co.id}`}>{t("Username (leave empty and one is made from the name)")}</label><input id={`iu-${co.id}`} value={inv.username} autoCapitalize="none" spellCheck={false} maxLength={40} onChange={(e) => setInv({ ...inv, username: e.target.value })} /></div>
             <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={inv.role === "buyer"} onChange={(e) => setInv({ ...inv, role: e.target.checked ? "buyer" : "standard" })} /> {t("Can send quote requests (buyer)")}</label>
             <div><button className="btn primary" type="submit">{t("Make sign-up link")}</button></div>
           </form>}
           {link && (
             <div className="note-inline stack">
-              <p>{t("Send this link to them yourself (email or text). It works once, for 7 days. Anyone with it can sign up as this person, so send it only to them.")}</p>
+              <p>{t("Send this link to them yourself (email or text). It works once, for 7 days. They open it and choose their own password. Anyone with it can sign up as this person, so send it only to them.")}</p>
+              {linkUser && <p>{t("Their username is {name}.", { name: linkUser })}</p>}
               <div className="row"><input readOnly value={link} style={{ flex: 1 }} aria-label={t("Sign-up link")} onFocus={(e) => e.target.select()} />
                 <button className="btn" onClick={() => navigator.clipboard.writeText(link).then(() => toast(t("Copied")))}>{t("Copy")}</button></div>
             </div>

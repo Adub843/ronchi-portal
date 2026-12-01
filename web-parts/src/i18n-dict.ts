@@ -1,8 +1,11 @@
 // Spanish and Italian for every text in the customer parts app, keyed by the English.
 // test/unit/parts-i18n.test.ts checks none is missing.
 
+import { MORE, MORE_DYNAMIC } from "./i18n-more";
+
 /** Texts shown through a variable or sent by the server, so the test can't find them in t("...") calls. */
 export const DYNAMIC: string[] = [
+  ...MORE_DYNAMIC,
   "Received by Ronchi America",
   "Quote sent to you",
   "Closed",
@@ -376,3 +379,5 @@ export const IT: Record<string, string> = {
   "Where you are": "Dove sei",
   "{n} parts lists": "{n} distinte",
 };
+
+for (const [en, es, it] of MORE) { ES[en] ??= es; IT[en] ??= it; }

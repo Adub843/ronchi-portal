@@ -10,7 +10,7 @@ import { randomId, sameText, sha256Hex } from "../../shared/crypto";
 import { cleanPartCode, SECTIONS } from "../../shared/catalog/model";
 import type { PartsApp } from "../env";
 import { audit, body, fail, mustStr, now, str } from "../lib/http";
-import { createCustomerInvite } from "./auth";
+import { createCustomerInvite, freeUsername, USERNAME, usernameTaken } from "./auth";
 
 export const admin = new Hono<PartsApp>();
 
@@ -34,18 +34,20 @@ const num = (v: unknown, max: number) => (typeof v === "number" && Number.isFini
 admin.get("/companies", async (c) => {
   const { results: companies } = await c.env.PARTS_DB.prepare("SELECT id, name, status, created_at FROM companies ORDER BY name").all<{ id: string }>();
   const { results: users } = await c.env.PARTS_DB.prepare(
-    "SELECT u.id, u.company_id, u.name, u.email, u.role, u.status, (SELECT MAX(last_used_at) FROM passkeys p WHERE p.user_id = u.id) AS last_sign_in FROM users u ORDER BY u.name",
+    `SELECT u.id, u.company_id, u.name, u.email, u.username, u.role, u.status, u.password_hash IS NOT NULL AS has_password, u.locked_until,
+            MAX(COALESCE(u.last_sign_in_at, ''), COALESCE((SELECT MAX(last_used_at) FROM passkeys p WHERE p.user_id = u.id), '')) AS last_sign_in
+       FROM users u ORDER BY u.name`,
   ).all<{ company_id: string }>();
   const { results: machines } = await c.env.PARTS_DB.prepare(
     "SELECT cm.company_id, cm.serial, cm.label, m.published_at FROM company_machines cm LEFT JOIN machines m ON m.serial = cm.serial ORDER BY cm.serial",
   ).all<{ company_id: string }>();
   const { results: invites } = await c.env.PARTS_DB.prepare(
-    "SELECT id, company_id, name, email, role, expires_at FROM invites WHERE used_at IS NULL AND user_id IS NULL AND expires_at > ? ORDER BY created_at DESC",
+    "SELECT id, company_id, name, email, username, role, expires_at FROM invites WHERE used_at IS NULL AND user_id IS NULL AND expires_at > ? ORDER BY created_at DESC",
   ).bind(now()).all<{ company_id: string }>();
   return c.json({
     companies: companies.map((co) => ({
       ...co,
-      users: users.filter((u) => u.company_id === co.id),
+      users: users.filter((u) => u.company_id === co.id).map((u: any) => ({ ...u, last_sign_in: u.last_sign_in || null, has_password: !!u.has_password })),
       machines: machines.filter((m) => m.company_id === co.id),
       invites: invites.filter((i) => i.company_id === co.id),
     })),
@@ -103,11 +105,19 @@ admin.post("/companies/:id/invites", async (c) => {
   const email = mustStr(b.email, 254, "Email").toLowerCase();
   if (!EMAIL.test(email)) fail(400, "That email address doesn't look right.");
   const role = b.role === "buyer" ? "buyer" : "standard";
-  const existing = await c.env.PARTS_DB.prepare("SELECT id, company_id FROM users WHERE email = ?").bind(email).first<{ id: string; company_id: string }>();
+  const existing = await c.env.PARTS_DB.prepare("SELECT id, company_id, username FROM users WHERE email = ?").bind(email).first<{ id: string; company_id: string; username: string | null }>();
   if (existing && existing.company_id !== id) fail(409, "That email already has a login with another company.");
-  const link = await createCustomerInvite(c.env, { companyId: id, email, name: mustStr(b.name, 100, "Name"), role, userId: existing?.id });
+  const name = mustStr(b.name, 100, "Name");
+  // The username: the one the person already has, the one staff typed, or one made from their name.
+  let username = existing?.username ?? str(b.username, 40);
+  if (username && !existing?.username) {
+    if (!USERNAME.test(username)) fail(400, "A username is 3 to 40 letters or numbers. Dots, dashes and underscores are fine, spaces are not.");
+    if (await usernameTaken(c.env.PARTS_DB, username, existing?.id)) fail(409, "That username is taken. Try another.");
+  }
+  username ??= await freeUsername(c.env.PARTS_DB, name, existing?.id);
+  const link = await createCustomerInvite(c.env, { companyId: id, email, name, role, userId: existing?.id, username });
   await audit(c.env.PARTS_DB, { companyId: id, action: "invite.create", detail: { email, role, by: str(b.by, 100) } });
-  return c.json({ link });
+  return c.json({ link, username });
 });
 
 admin.patch("/users/:id", async (c) => {
