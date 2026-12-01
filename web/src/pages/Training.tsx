@@ -118,6 +118,8 @@ function Sheet({ machine, track, user, onClose }: { machine: string; track: Trac
  * person. Nothing is ticked or kept in the portal: the field service engineer prints it or saves
  * it as a PDF, fills it in on site and attaches it to the service report.
  */
+// One tick column per line: the numbered name boxes came out (Aaron, 2026-12-01: "take it out").
+// Names and signatures of everyone trained go in the list at the bottom.
 const SHEET_PEOPLE = 6;
 function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => void }) {
   const op = useLoad(() => api(`/training/sheet?machine=${encodeURIComponent(machine)}&track=operator`), [machine]);
@@ -125,7 +127,6 @@ function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => 
   const [show, setShow] = useState<Record<Track, boolean>>({ operator: true, maintenance: true });
   const courses = ([op.data, te.data] as (Course | null)[]).filter((k): k is Course => !!k && show[k.track] && k.modules.length > 0);
   const model = (op.data as Course | null)?.model ?? (te.data as Course | null)?.model ?? null;
-  const cols = Array.from({ length: SHEET_PEOPLE }, (_, i) => i + 1);
   return (
     <div className="printdoc">
       <div className="row noprint" style={{ marginBottom: 12, flexWrap: "wrap" }}>
@@ -149,25 +150,25 @@ function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => 
           <div className="tr-sheet-fields">
             <div>{t("Customer")}</div><div>{t("Job number")}</div><div>{t("Date")}</div><div>{t("Trained by (field service engineer)")}</div>
           </div>
-          <p className="tr-sheet-how">{t("Write each person's name at the top of a column. Tick the box when the person was trained on the line.")}</p>
+          <p className="tr-sheet-how">{t("Tick the box when the line has been trained. Everyone trained writes their name and signs at the bottom.")}</p>
           {!courses.length && <p>{t("This machine's manual has no lessons for this course.")}</p>}
           {courses.map((k) => (
             <table key={k.track} className="tr-sheet-grid">
               <thead>
-                <tr><th className="tr-sheet-line">{t(k.track === "operator" ? "Operator training" : "Technician training")}</th>{cols.map((n) => <th key={n} className="tr-sheet-name"><span>{n}</span></th>)}</tr>
+                <tr><th className="tr-sheet-line">{t(k.track === "operator" ? "Operator training" : "Technician training")}</th><th className="tr-sheet-done">{t("Trained")}</th></tr>
               </thead>
               <tbody>
                 {k.modules.map((m) => [
-                  <tr key={m.key} className="tr-sheet-group"><td colSpan={SHEET_PEOPLE + 1}>{t(m.title)}</td></tr>,
-                  ...m.lessons.map((l) => <tr key={l.id}><td>{l.title}</td>{cols.map((n) => <td key={n} className="tr-sheet-box"><i /></td>)}</tr>),
+                  <tr key={m.key} className="tr-sheet-group"><td colSpan={2}>{t(m.title)}</td></tr>,
+                  ...m.lessons.map((l) => <tr key={l.id}><td>{l.title}</td><td className="tr-sheet-box"><i /></td></tr>),
                 ])}
-                {[1, 2, 3].map((n) => <tr key={`w${n}`}><td className="tr-sheet-write">{n === 1 ? t("Other (write in)") : " "}</td>{cols.map((c) => <td key={c} className="tr-sheet-box"><i /></td>)}</tr>)}
+                {[1, 2, 3].map((n) => <tr key={`w${n}`}><td className="tr-sheet-write">{n === 1 ? t("Other (write in)") : " "}</td><td className="tr-sheet-box"><i /></td></tr>)}
               </tbody>
             </table>
           ))}
           <table className="tr-sheet-people">
-            <thead><tr><th style={{ width: 28 }} /><th>{t("Name")}</th><th>{t("Signature")}</th></tr></thead>
-            <tbody>{cols.map((n) => <tr key={n}><td>{n}</td><td /><td /></tr>)}</tbody>
+            <thead><tr><th>{t("Name of each person trained")}</th><th>{t("Signature")}</th></tr></thead>
+            <tbody>{Array.from({ length: SHEET_PEOPLE }, (_, n) => <tr key={n}><td /><td /></tr>)}</tbody>
           </table>
           <div className="row sign">
             <div style={{ flex: 1 }}>{t("Field service engineer signature")}</div>

@@ -65,7 +65,9 @@ const WORDS: Record<string, Pair> = {
   "Trained by (field service engineer)": ["Formado por (ingeniero de servicio de campo)", "Formato da (ingegnere dell'assistenza sul campo)"],
   "Training checklist": ["Lista de control de formación", "Lista di controllo della formazione"],
   "Training checklist sheet": ["Hoja de control de formación", "Foglio di controllo della formazione"],
-  "Write each person's name at the top of a column. Tick the box when the person was trained on the line.": ["Escriba el nombre de cada persona en la parte superior de una columna. Marque la casilla cuando la persona haya sido formada en esa línea.", "Scrivi il nome di ogni persona in cima a una colonna. Spunta la casella quando la persona è stata formata su quella riga."],
+  "Tick the box when the line has been trained. Everyone trained writes their name and signs at the bottom.": ["Marque la casilla cuando se haya formado esa línea. Cada persona formada escribe su nombre y firma abajo.", "Spunta la casella quando la riga è stata formata. Ogni persona formata scrive il proprio nome e firma in fondo."],
+  "Name of each person trained": ["Nombre de cada persona formada", "Nome di ogni persona formata"],
+  "Trained": ["Formado", "Formato"],
   "Signature": ["Firma", "Firma"],
 };
 export const TRAINING_ES: Record<string, string> = Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, v[0]]));

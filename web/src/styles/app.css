@@ -926,6 +926,7 @@ table.ships tr.ship-day th { text-align: left; padding-top: 14px; font-weight: 6
 .tr-sheet-grid thead{display:table-header-group}
 .tr-sheet-grid tr{break-inside:avoid}
 .tr-sheet-line{font-size:13px}
+.tr-sheet-done{width:70px;text-align:center!important;font-weight:600;font-size:11px}
 .tr-sheet-name{width:58px;height:74px;vertical-align:top;text-align:center!important;font-weight:400;font-size:10px;color:#555!important}
 .tr-sheet-group td{background:#eee!important;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .tr-sheet-box{text-align:center!important;padding:2px!important}
