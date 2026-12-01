@@ -191,7 +191,7 @@ function Card({ machine, track, onOpen }: { machine: string; track: Track; onOpe
   return (
     <div className="panel tr-card">
       <h3>{t(TRACK_NAME[track])}</h3>
-      <p className="muted">{track === "operator" ? t("Safety devices, starting and stopping, format change, cleaning.") : t("Safety devices, maintenance, part replacement, format change.")}</p>
+      <p className="muted">{track === "operator" ? t("Starting, running and stopping the machine, and the format change.") : t("Safety devices, maintenance, part replacement, format change.")}</p>
       <ErrorNote error={error} />
       {k && <p>{t("{m} modules, {l} lessons", { m: k.modules.length, l: k.lessons })}</p>}
       {k && <Bar k={k} />}

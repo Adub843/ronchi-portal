@@ -31,8 +31,9 @@ describe("training from the manuals", () => {
     await seed();
     const tech = await person("tech");
     const op = await tech.json("/api/training/course?machine=9122mb&track=operator");
-    expect(op.data.modules.map((m: any) => [m.key, m.lessons.map((l: any) => l.title)])).toEqual([["safety", ["Open an interlocked guard"]], ["use", ["Switch the machine on"]]]);
-    expect(op.data).toMatchObject({ lessons: 2, done: 0, complete: false, check: { available: true, attempts: 0 } });
+    expect(op.data.modules.map((m: any) => [m.key, m.lessons.map((l: any) => l.title)])).toEqual([["use", ["Switch the machine on"]]]);
+    // Operator training is only the basics: running the machine and the format change (Aaron, 2026-11-30).
+    expect(op.data).toMatchObject({ lessons: 1, done: 0, complete: false, check: { available: true, attempts: 0 } });
     const mt = await tech.json("/api/training/course?machine=9122MB&track=maintenance");
     expect(mt.data.modules.map((m: any) => m.key)).toEqual(["safety", "maintenance"]);
     expect((await tech.fetch("/api/training/course?machine=0000XX&track=operator")).status).toBe(404);
@@ -44,11 +45,11 @@ describe("training from the manuals", () => {
     await seed();
     const tech = await person("tech");
     const other = await person("service");
-    expect((await post(tech, "/api/training/lesson", { id: hex("a") })).status).toBe(200);
+    expect((await post(tech, "/api/training/lesson", { id: hex("b") })).status).toBe(200);
     expect((await post(tech, "/api/training/lesson", { id: hex("f") })).status).toBe(404);
     expect((await tech.json("/api/training/course?machine=9122MB&track=operator")).data.done).toBe(1);
     expect((await other.json("/api/training/course?machine=9122MB&track=operator")).data.done).toBe(0);
-    await post(tech, "/api/training/lesson", { id: hex("a"), done: false });
+    await post(tech, "/api/training/lesson", { id: hex("b"), done: false });
     expect((await tech.json("/api/training/course?machine=9122MB&track=operator")).data.done).toBe(0);
   });
 
@@ -87,12 +88,12 @@ describe("training from the manuals", () => {
   it("shows a trainer who has done what, and a sign-off sheet", async () => {
     await seed();
     const tech = await person("tech", { name: "Pat Field" });
-    await post(tech, "/api/training/lesson", { id: hex("a") });
+    await post(tech, "/api/training/lesson", { id: hex("b") });
     expect((await tech.fetch("/api/training/people?machine=9122MB&track=operator")).status).toBe(403);
     const lead = await person("service");
     const people = await lead.json("/api/training/people?machine=9122MB&track=operator");
     const pat = people.data.people.find((x: any) => x.name === "Pat Field");
-    expect(pat).toMatchObject({ name: "Pat Field", done: 1, lessons: 2, complete: false });
+    expect(pat).toMatchObject({ name: "Pat Field", done: 1, lessons: 1, complete: false });
     const sheet = await lead.json(`/api/training/sheet?machine=9122MB&track=operator&user=${pat.id}`);
     expect(sheet.data).toMatchObject({ person: "Pat Field", machine: "9122MB", done: 1 });
     expect((await tech.fetch(`/api/training/sheet?machine=9122MB&track=operator&user=${pat.id}`)).status).toBe(200);

@@ -11,11 +11,10 @@ export const training = new Hono<AppEnv>();
 
 export type Track = "operator" | "maintenance";
 const MODULES: Record<Track, { key: string; title: string; areas: string[] }[]> = {
+  // Operator training is only the basics: running the machine and changing the format (Aaron, 2026-11-30).
   operator: [
-    { key: "safety", title: "Safety devices", areas: ["Safety"] },
     { key: "use", title: "Start, run and stop", areas: ["Use"] },
     { key: "format", title: "Format change", areas: ["Format change"] },
-    { key: "cleaning", title: "Cleaning", areas: ["Cleaning"] },
   ],
   maintenance: [
     { key: "safety", title: "Safety devices", areas: ["Safety"] },

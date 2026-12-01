@@ -28,7 +28,7 @@ const WORDS: Record<string, Pair> = {
   "Read on": ["Leída el", "Letta il"],
   "Safety devices": ["Dispositivos de seguridad", "Dispositivi di sicurezza"],
   "Safety devices, maintenance, part replacement, format change.": ["Dispositivos de seguridad, mantenimiento, sustitución de piezas, cambio de formato.", "Dispositivi di sicurezza, manutenzione, sostituzione pezzi, cambio formato."],
-  "Safety devices, starting and stopping, format change, cleaning.": ["Dispositivos de seguridad, arranque y parada, cambio de formato, limpieza.", "Dispositivi di sicurezza, avvio e arresto, cambio formato, pulizia."],
+  "Starting, running and stopping the machine, and the format change.": ["Arrancar, operar y parar la máquina, y el cambio de formato.", "Avvio, funzionamento e arresto della macchina, e il cambio formato."],
   "Sign-off sheet": ["Hoja de firma", "Foglio di firma"],
   "Start": ["Empezar", "Inizia"],
   "Start, run and stop": ["Arrancar, producir y parar", "Avvio, produzione e arresto"],
