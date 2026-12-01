@@ -4,6 +4,7 @@
 //  - Everywhere: unread counts on the Chats and Boards tabs, and in the browser tab's title.
 // Muted chats never pop up. Turn pop-ups off in the account menu or Settings.
 import { useEffect, useRef, useState } from "react";
+import { STATUS_LABELS as PO_STATUS } from "../../../src/shared/parts-orders";
 import { api, type Me } from "../api";
 import { t } from "../i18n";
 import { navigate } from "../router";
@@ -12,6 +13,16 @@ import { Clip, Close } from "./icons";
 
 export interface Unread { boards: number; chats: number }
 interface Update { id: string; board_id: string; body: string; author: string; board_name: string; kind: "board" | "chat"; files: number }
+export interface Notice { id: string; at: string; kind: string; detail: Record<string, any>; link: string; read: boolean }
+/** Tell Home that the notices changed (a new one came in, or they were read). */
+export const NOTICES_EVENT = "ronchi:notices";
+
+/** The line a notice shows, in the reader's language. */
+export function noticeText(n: Notice): string {
+  if (n.kind === "job_assigned") return t("You were put on job {job} for {customer}.", { job: n.detail.job ?? "", customer: n.detail.customer ?? "" });
+  if (n.kind === "order_status") return t("Parts order {number} for {customer} is now: {status}.", { number: n.detail.number ?? "", customer: n.detail.customer ?? "", status: t(PO_STATUS[n.detail.status as keyof typeof PO_STATUS] ?? String(n.detail.status ?? "")) });
+  return t("Something of yours changed.");
+}
 
 const SOUND_KEY = "ronchi.sound";
 export function soundOn(): boolean {
@@ -69,6 +80,8 @@ const nextDelay = () => pollDelay({ visible: document.visibilityState === "visib
 
 export function Alerts({ me, path, popups, onUnread }: { me: Me; path: string; popups: boolean; onUnread: (u: Unread) => void }) {
   const [shown, setShown] = useState<Update[]>([]);
+  const [notes, setNotes] = useState<Notice[]>([]);
+  const noteSince = useRef<string | null>(null);
   const since = useRef<string | null>(null);
   const pathRef = useRef(path);
   pathRef.current = path;
@@ -99,6 +112,23 @@ export function Alerts({ me, path, popups, onUnread }: { me: Me; path: string; p
       } catch {
         /* offline or signed out: try again next time */
       }
+      // Notices (put on a job, an order moved): the same check, in the same breath.
+      try {
+        const q = noteSince.current ? `?since=${encodeURIComponent(noteSince.current)}` : "";
+        const r = await api<{ now: string; notices: Notice[]; unread: number }>(`/notices/new${q}`);
+        if (stop) return;
+        const first = noteSince.current === null;
+        noteSince.current = r.now;
+        if (r.notices.length && !first) {
+          window.dispatchEvent(new Event(NOTICES_EVENT));
+          if (popRef.current && document.visibilityState === "visible") {
+            setNotes((s) => [...r.notices, ...s.filter((x) => !r.notices.some((f) => f.id === x.id))].slice(0, 3));
+            if (soundOn()) chime();
+          }
+        }
+      } catch {
+        /* as above */
+      }
       // Every 15 seconds while in use, slower when left open untouched or in the background (see poll.ts).
       if (!stop) timer = window.setTimeout(tick, nextDelay());
     }
@@ -121,9 +151,10 @@ export function Alerts({ me, path, popups, onUnread }: { me: Me; path: string; p
     };
   }, [me.id]);
 
-  if (!shown.length) return null;
+  if (!shown.length && !notes.length) return null;
   return (
     <div className="alerts" aria-live="polite" aria-label={t("New messages")}>
+      {notes.map((n) => <NoticeBox key={n.id} n={n} onClose={() => setNotes((s) => s.filter((x) => x.id !== n.id))} />)}
       {shown.map((p) => (
         <AlertBox key={p.id} p={p} onClose={() => setShown((s) => s.filter((x) => x.id !== p.id))} />
       ))}
@@ -153,6 +184,32 @@ function AlertBox({ p, onClose }: { p: Update; onClose: () => void }) {
             {p.body || t("Sent a photo or file")}
           </span>
           <small>{p.kind === "chat" ? t("Chat") : t("Board")} · {t("Click to open")}</small>
+        </span>
+      </button>
+      <button type="button" className="alert-close" onClick={onClose} aria-label={t("Dismiss")}><Close size={16} /></button>
+    </div>
+  );
+}
+
+function NoticeBox({ n, onClose }: { n: Notice; onClose: () => void }) {
+  const timer = useRef<number | undefined>(undefined);
+  const start = () => (timer.current = window.setTimeout(onClose, 10000));
+  useEffect(() => {
+    start();
+    return () => window.clearTimeout(timer.current);
+  }, []);
+  const open = () => {
+    onClose();
+    api("/notices/read", { body: { id: n.id } }).catch(() => {}).finally(() => window.dispatchEvent(new Event(NOTICES_EVENT)));
+    navigate(n.link);
+  };
+  return (
+    <div className="alert" onMouseEnter={() => window.clearTimeout(timer.current)} onMouseLeave={start}>
+      <button type="button" className="alert-open" onClick={open}>
+        <span className="alert-text">
+          <b>{t("For you")}</b>
+          <span>{noticeText(n)}</span>
+          <small>{t("Click to open")}</small>
         </span>
       </button>
       <button type="button" className="alert-close" onClick={onClose} aria-label={t("Dismiss")}><Close size={16} /></button>

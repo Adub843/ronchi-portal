@@ -14,6 +14,7 @@ import { cleanName, fileInfo, fileProblem, MAX_FILES_PER_MESSAGE, MAX_MESSAGE_BY
 import { isJobStatus, JOB_MAX, JOB_TEXT_FIELDS, jobEmail, jobLink, mapLinks, normalizeDays, type JobForEmail, type JobStatus, type JobTextField } from "../../shared/jobs";
 import type { AppEnv, SessionUser } from "../env";
 import { audit, now } from "../lib/db";
+import { notify } from "../lib/notices";
 import { body, fail, has, requirePerm } from "../lib/http";
 import { isEmail, mailTo, sendMail } from "../lib/mail";
 import { serveFile } from "../lib/serve-file";
@@ -327,6 +328,7 @@ jobs.post("/", async (c) => {
     throw e;
   }
   await audit(c.env.DB, { userId: u.id, action: "job.create", targetType: "job", targetId: id, detail: { ...f, engineers }, ip: c.get("ip") });
+  await notify(c.env.DB, engineers, { kind: "job_assigned", detail: { job: String(f.job_number), customer: String(f.customer) }, link: `/jobs/${id}`, by: u.id });
   const job = await loadJob(c.env.DB, id);
   const emails = b.notify === false ? [] : await emailEngineers(c, job, engineers, u);
   return c.json({ id, emails });
@@ -370,6 +372,7 @@ jobs.patch("/:id", async (c) => {
   }
   if (Object.keys(diff).length) await audit(db, { userId: u.id, action: "job.update", targetType: "job", targetId: id, detail: { changes: diff }, ip: c.get("ip") });
   const job = await loadJob(db, id);
+  if (added.length) await notify(db, added, { kind: "job_assigned", detail: { job: job.job_number, customer: job.customer }, link: `/jobs/${id}`, by: u.id });
   let emails: Awaited<ReturnType<typeof emailEngineers>> = [];
   if (b.notify !== false) {
     // New engineers get the "scheduled" email; the ones already on it hear about changes to days, place or contact.
