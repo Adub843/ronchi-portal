@@ -1,3 +1,4 @@
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { Browser, person } from "./helpers";
 
@@ -246,6 +247,35 @@ describe("inventory", () => {
       expect((await p.fetch("/api/inventory/count?shelf=S1")).status, role).toBe(403);
       expect((await p.fetch("/api/inventory/count", { body: { location: "S1", lines: [{ part_code: "INV-S1", qty: 1 }] } })).status, role).toBe(403);
     }
+  });
+
+  it("reports: in and out between two days, where parts went, and slow movers; values only with the cost permission", async () => {
+    const meagan = await person("scheduling");
+    const boss = await person("admin");
+    await boss.json("/api/inventory/import", { body: { rows: [{ part_code: "RPT-A", location: "RP1", qty: 20, unit_cost: 5 }, { part_code: "RPT-B", location: "RP1", qty: 4 }] } });
+    await move(meagan, { type: "issue", part_code: "RPT-A", location: "RP1", qty: 3, reason: "Scrapped" });
+    await move(meagan, { type: "issue", part_code: "RPT-A", location: "RP1", qty: 2 });
+    await move(meagan, { type: "move", part_code: "RPT-A", location: "RP1", to_location: "RP2", qty: 5 }); // a shelf move is not in or out
+    // A shipment to a customer takes parts off the shelf.
+    const sh = await meagan.json("/api/shipping", { body: { direction: "out", kind: "spare_parts", party: "Report Customer", machine: "RPT-M1", carrier: "ups", lines: [{ part_code: "RPT-A", description: "Valve", qty: 4 }] } });
+    expect((await meagan.json(`/api/shipping/${sh.data.id}`, { method: "PATCH", body: { revision: 1, status: "shipped" } })).status).toBe(200);
+    const today = new Date().toISOString().slice(0, 10);
+    const r = (await meagan.json(`/api/inventory/reports?from=${today}&to=${today}`)).data;
+    expect(r.flow.find((x: any) => x.part_code === "RPT-A")).toMatchObject({ came_in: 20, went_out: 9, scrapped: 3, corrected: 0 });
+    expect(r.usage.filter((x: any) => x.party === "Report Customer")).toMatchObject([{ party: "Report Customer", machine: "RPT-M1", part_code: "RPT-A", qty: 4 }]);
+    expect(r.slow).toEqual([]); // nothing here is 90 days old
+    expect(r.prices).toBe(false);
+    // An old part with stock and nothing going out shows as a slow mover; its value only for people who see costs.
+    await env.DB.prepare("UPDATE stock_moves SET at = '2025-01-10T12:00:00.000Z' WHERE part_code = 'RPT-B'").run();
+    const slowFor = async (p: any) => (await p.json(`/api/inventory/reports?from=${today}&to=${today}`)).data.slow.find((x: any) => x.part_code === "RPT-B");
+    const seen = await slowFor(meagan);
+    expect(seen).toMatchObject({ on_hand: 4, last_out: null });
+    expect(seen.days).toBeGreaterThan(180);
+    expect("value" in seen).toBe(false);
+    await boss.json("/api/inventory/part/RPT-B", { method: "PUT", body: { unit_cost: 2.5 } }).catch(() => null);
+    expect("value" in (await slowFor(boss))).toBe(true);
+    expect((await meagan.fetch("/api/inventory/reports?from=2026-02-01&to=2026-01-01")).status).toBe(400);
+    expect((await meagan.fetch("/api/inventory/reports")).status).toBe(400);
   });
 
   it("closes to everyone but admins when the section is switched off", async () => {
