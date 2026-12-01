@@ -9,6 +9,7 @@ import { LinkedShipments } from "./Shipping";
 import { JobStatusPill } from "./Jobs";
 import { SoftwarePicker } from "./Software";
 import { MachineAlarms } from "./Alarms";
+import { MachineHowTos } from "./HowTos";
 
 export function Machines({ me }: { me: Me }) {
   const [q, setQ] = useState("");
@@ -158,6 +159,7 @@ export function MachinePage({ id, me }: { id: string; me: Me }) {
             </div>
           )}
           {can(me, "kb.view") && <MachineAlarms serial={m.serial} />}
+          {can(me, "kb.view") && <MachineHowTos serial={m.serial} />}
           {data.service && data.service.length > 0 && (
             <div className="panel" style={{ gridColumn: "1 / -1" }}>
               <h2>{t("Service history")}</h2>

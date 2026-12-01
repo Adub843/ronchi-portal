@@ -15,6 +15,7 @@ import type { AppEnv } from "../env";
 import { audit } from "../lib/db";
 import { fail } from "../lib/http";
 import { importAlarms } from "./alarms";
+import { importHowtos, saveHowtoPage } from "./howtos";
 import { importManual, linkSheetModel, removeSheetModel, saveSheetFile, sheetById } from "./catalog";
 
 export const catalogLoader = new Hono<AppEnv>();
@@ -89,4 +90,14 @@ catalogLoader.put("/sheets/:id/drawing", async (c) => {
 /** Save alarm lists and their help pages read from the manuals on the PC (routes/alarms.ts). */
 catalogLoader.post("/alarms", async (c) => {
   return c.json(await importAlarms(c.env.DB, await c.req.json().catch(() => null), { userId: null, ip: c.get("ip") }));
+});
+
+/** Save the how-to lists read from the manuals on the PC, and their page pictures (routes/howtos.ts). */
+catalogLoader.post("/howtos", async (c) => {
+  return c.json(await importHowtos(c.env.DB, await c.req.json().catch(() => null), { userId: null, ip: c.get("ip") }));
+});
+
+catalogLoader.put("/howtos/:serial/page/:page", async (c) => {
+  const type = (c.req.header("content-type") ?? "").split(";")[0]!.trim();
+  return c.json(await saveHowtoPage(c.env, c.req.param("serial"), c.req.param("page"), type, await c.req.arrayBuffer()));
 });

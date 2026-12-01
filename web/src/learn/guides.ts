@@ -388,6 +388,17 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
+    id: "manual-how-tos", area: "kb", needs: ["kb.view"],
+    title: T("Find a how-to from a machine's manual", "Buscar un procedimiento del manual de una máquina", "Trovare una procedura dal manuale di una macchina"),
+    summary: T("Open the manual's own pages for a procedure such as switching on, changing format or replacing a part.", "Abra las páginas del manual para un procedimiento como encender, cambiar de formato o sustituir una pieza.", "Apri le pagine del manuale per una procedura come accensione, cambio formato o sostituzione di un pezzo."),
+    steps: [
+      T("Open Knowledge base and press the How-tos tab.", "Abra Base de conocimientos y pulse la pestaña Procedimientos.", "Apri Base di conoscenza e premi la scheda Procedure."),
+      T("Type what you want to do, a machine number, or both, and press Find how-to. A machine number alone lists every procedure in that machine's manual.", "Escriba qué quiere hacer, un número de máquina o ambos, y pulse Buscar procedimiento. Solo el número de máquina muestra todos los procedimientos del manual de esa máquina.", "Scrivi che cosa vuoi fare, un numero macchina o entrambi, e premi Cerca procedura. Il solo numero macchina elenca tutte le procedure del manuale di quella macchina."),
+      T("Press Open to read the manual pages with their pictures. The line above the pages says who the manual allows to do the work.", "Pulse Abrir para leer las páginas del manual con sus imágenes. La línea sobre las páginas indica quién puede hacer el trabajo según el manual.", "Premi Apri per leggere le pagine del manuale con le immagini. La riga sopra le pagine indica chi può eseguire il lavoro secondo il manuale."),
+      T("A machine's own page also has a How-tos from the manual block.", "La página de cada máquina también tiene un bloque Procedimientos del manual.", "Anche la pagina di ogni macchina ha un riquadro Procedure dal manuale."),
+    ],
+  },
+  {
     id: "quick-note", area: "kb", needs: ["kb.view", "kb.write"],
     title: T("Add a quick note from the field", "Agregar una nota rápida desde campo", "Aggiungere una nota rapida dal campo"),
     summary: T("A short Issue and Fix, so the next field service engineer who hits it finds the answer.", "Un Problema y una Solución breves, para que el próximo ingeniero de servicio de campo que lo encuentre tenga la respuesta.", "Un breve Problema e Soluzione, perché il prossimo ingegnere di assistenza sul campo che lo incontra trovi la risposta."),
