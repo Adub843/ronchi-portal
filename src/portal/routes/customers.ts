@@ -6,6 +6,7 @@ import type { AppEnv } from "../env";
 import { audit } from "../lib/db";
 import { body, fail, requirePerm } from "../lib/http";
 import { partsCall } from "../lib/parts-site";
+import { sameCustomer } from "../../shared/customer-match";
 
 export const customers = new Hono<AppEnv>();
 
@@ -20,12 +21,39 @@ customers.get("/", async (c) => {
   return c.json(await partsCall(c.env, "/companies"));
 });
 
+/**
+ * The machines whose customer name in the machine list is this company. Those names came from the
+ * SharePoint machine folders, so this is the SharePoint record of who owns which machine.
+ */
+async function machinesOf(db: D1Database, name: unknown): Promise<{ serial: string; model: string | null; customer: string }[]> {
+  if (typeof name !== "string" || !name.trim()) return [];
+  const { results } = await db.prepare("SELECT serial, model, customer FROM machines WHERE customer IS NOT NULL AND customer <> '' ORDER BY serial")
+    .all<{ serial: string; model: string | null; customer: string }>();
+  return results.filter((m) => sameCustomer(name, m.customer)).slice(0, 500);
+}
+
+/** For a company that already exists: the machines the SharePoint records give it. Nothing is changed. */
+customers.get("/machine-matches", async (c) => {
+  requirePerm(c, "customers.manage");
+  return c.json({ machines: await machinesOf(c.env.DB, c.req.query("name")) });
+});
+
+/** Add a company. Its machines are found in the machine list by customer name and assigned at once (Aaron, 2026-12-01). */
 customers.post("/", async (c) => {
   const u = requirePerm(c, "customers.manage");
   const b = await body(c);
   const res = await partsCall(c.env, "/companies", { body: { name: b.name, by: u.id } });
   await audit(c.env.DB, { userId: u.id, action: "customer.company.create", targetType: "parts_company", targetId: res.id, ip: c.get("ip") });
-  return c.json(res);
+  const found = await machinesOf(c.env.DB, b.name);
+  let assigned: typeof found = [];
+  if (found.length) {
+    try {
+      await partsCall(c.env, `/companies/${res.id}/machines`, { method: "PUT", body: { machines: found.map((m) => ({ serial: m.serial.toUpperCase(), label: null })), by: u.id } });
+      assigned = found;
+      await audit(c.env.DB, { userId: u.id, action: "customer.machines", targetType: "parts_company", targetId: res.id, detail: { serials: found.map((m) => m.serial), from: "machine list customer name" }, ip: c.get("ip") });
+    } catch { /* the company is added; its machines can be set by hand */ }
+  }
+  return c.json({ ...res, assigned });
 });
 
 customers.patch("/:id", async (c) => {

@@ -137,4 +137,18 @@ describe("alarm help and training for customers", () => {
     expect((await admin.json(`/api/customers/content/${S}`)).data.published).toBeNull();
     expect((await admin.json("/api/customers/content/0000ZZ/publish", { body: {} })).status).toBe(400);
   });
+  it("a new company gets its machines from the customer names in the machine list", async () => {
+    const admin = await person("admin");
+    for (const [serial, customer] of [["7701MB", "Blue Ridge Soap USA"], ["7702TP", "Blue Ridge Soap - Plant 2"], ["7703MB", "Quartz Filling Inc"]]) {
+      expect((await admin.json("/api/machines", { body: { serial, customer } })).status).toBe(200);
+    }
+    const co = await admin.json("/api/customers", { body: { name: "Blue Ridge Soap, Inc." } });
+    expect(co.data.assigned.map((m: any) => m.serial).sort()).toEqual(["7701MB", "7702TP"]);
+    const list = await admin.json("/api/customers");
+    expect(list.data.companies.find((c: any) => c.id === co.data.id).machines.map((m: any) => m.serial).sort()).toEqual(["7701MB", "7702TP"]);
+    const none = await admin.json("/api/customers", { body: { name: "Nobody Known Here" } });
+    expect(none.data.assigned).toEqual([]);
+    expect((await admin.json("/api/customers/machine-matches?name=Quartz%20Filling")).data.machines.map((m: any) => m.serial)).toEqual(["7703MB"]);
+    expect((await (await person("tech")).json("/api/customers/machine-matches?name=Other")).status).toBe(403);
+  });
 });
