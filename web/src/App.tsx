@@ -31,6 +31,7 @@ import { JobList, JobPage, NewJob } from "./pages/Jobs";
 import { BillingWeek } from "./pages/Workbook";
 import { WorkbookPage } from "./pages/FieldServiceWorkbook";
 import { Learn } from "./pages/Learn";
+import { Connect } from "./pages/Connect";
 import { NewShipment, ShipmentPage, Shipping } from "./pages/Shipping";
 import { fromOldAddress, groupedMenu, menuFor, pageAllowed, type NavItem } from "./nav";
 import { roleLabel, useRoleNames } from "./roles";
@@ -185,6 +186,7 @@ export function App() {
   else if (section === "/change-parts") page = <ChangeParts me={me} />;
   else if (section === "/people") page = <People me={me} />;
   else if (section === "/learn") page = <Learn me={me} />;
+  else if (section === "/connect") page = <Connect me={me} />;
   else if (section === "/settings") page = <Settings me={me} admin={path === "/settings/admin"} prefs={prefs} switches={switches} onSwitches={setSwitches} onPrefs={savePrefs} onSignOut={signOut} sound={sound} onSound={(on) => { setSound(on); setSoundState(on); }} onSettings={(s) => setMe({ ...me, settings: s })} />;
   else page = <Home me={me} unread={unread} />;
   if (!pageAllowed(path, new Set(me.permissions))) {

@@ -8,7 +8,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { PORTAL_CSP, securityHeaders, WORKBOOK_CSP, withHeaders } from "../shared/security-headers";
-import type { AppEnv } from "./env";
+import type { AppEnv, Env } from "./env";
 import { fail } from "./lib/http";
 import { loadSession } from "./lib/session";
 import { loadSettings } from "./lib/settings-store";
@@ -21,6 +21,7 @@ import { partsQuotes } from "./routes/parts-quotes";
 import { alarms } from "./routes/alarms";
 import { howtos } from "./routes/howtos";
 import { customerContent } from "./routes/customer-content";
+import { connect, connectSocket } from "./routes/connect";
 import { training } from "./routes/training";
 import { changeParts } from "./routes/change-parts";
 import { machineSales } from "./routes/machine-sales";
@@ -94,6 +95,7 @@ app.route("/api/parts-quotes", partsQuotes);
 app.route("/api/alarms", alarms);
 app.route("/api/howtos", howtos);
 app.route("/api/training", training);
+app.route("/api/connect", connect);
 app.route("/api/change-parts", changeParts);
 app.route("/api/parts-orders", partsOrders);
 app.route("/api/machine-sales", machineSales);
@@ -132,4 +134,9 @@ app.onError((err, c) => {
   return withHeaders(res ?? Response.json({ error: "Something went wrong. It has been logged." }, { status: 500 }), { ...HEADERS, "Cache-Control": "no-store" });
 });
 
+// Ronchi Connect's live connections (WebSockets) go to the hub before anything else looks at them.
+const portalFetch = app.fetch;
+app.fetch = (req, env, ctx) => connectSocket(req, env as Env) ?? portalFetch(req, env, ctx);
+
+export { ConnectHub } from "./connect/hub";
 export default app;

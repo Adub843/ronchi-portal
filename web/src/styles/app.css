@@ -845,3 +845,37 @@ nav.side .menu-pop{min-width:200px}
 
 /* Customers page: one machine's alarm help and training for the customer site */
 .cc-machine{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}
+
+/* Ronchi Connect: remote support on a customer's computer */
+.rc-code{display:grid;gap:10px;max-width:420px;padding:18px}
+.rc-code label{font-weight:600}
+.rc-code-box{font-size:28px;letter-spacing:.12em;text-align:center;padding:10px}
+.rc-wait{max-width:420px;padding:18px}
+.rc-history{margin-top:28px}
+.rc-history table{width:100%;border-collapse:collapse;font-size:14px}
+.rc-history th,.rc-history td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.rc-history th{font-size:12px;color:var(--muted);font-weight:500}
+.rc-more p{margin:2px 0}.rc-pre{white-space:pre-wrap}
+.rc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
+.rc-bar .pill{background:var(--info-soft);color:var(--info)}
+.rc-bar .pill.ok{background:var(--ok-soft);color:var(--ok)}
+.rc-bar .pill.warn{background:var(--warn-soft);color:var(--warn)}
+.rc-tools select{max-width:200px}
+.rc-body{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:10px;align-items:stretch}
+.rc-stage{position:relative;background:#0b0c0e;border-radius:6px;min-height:420px;height:calc(100vh - 250px);outline-offset:2px;overflow:hidden}
+.rc-stage:focus-visible{outline:2px solid var(--accent)}
+.rc-stage video{width:100%;height:100%;object-fit:contain;display:block}
+.rc-stage:fullscreen{height:100vh;border-radius:0}
+.rc-overlay{position:absolute;inset:0;display:grid;place-items:center;color:#eceef1;background:rgba(11,12,14,.7);padding:20px;text-align:center}
+.rc-pane{border:1px solid var(--line);border-radius:6px;background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.rc-pane .tabs{display:flex;border-bottom:1px solid var(--line)}
+.rc-pane .tabs button{flex:1;font:inherit;font-size:13px;padding:8px;background:transparent;border:0;color:var(--muted);cursor:pointer}
+.rc-pane .tabs button.on{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.rc-tab{padding:10px;display:flex;flex-direction:column;gap:8px;min-height:0;flex:1;font-size:13px}
+.rc-tab p{margin:0}.rc-tab textarea,.rc-tab input{width:100%}
+.rc-msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:120px}
+.rc-msgs p{background:var(--solid);border:1px solid var(--line);border-radius:6px;padding:5px 8px;align-self:flex-start;max-width:92%;overflow-wrap:anywhere}
+.rc-msgs p.mine{align-self:flex-end;background:var(--info-soft)}
+.rc-tab .row{display:flex;gap:6px}.rc-tab .row input{flex:1;min-width:0}
+.rc-file{display:grid;gap:2px}.rc-file progress{width:100%}.rc-file.failed span{color:var(--accent)}
+@media (max-width:900px){.rc-body{grid-template-columns:1fr}.rc-stage{height:56vh;min-height:260px}}

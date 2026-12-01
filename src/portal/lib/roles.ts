@@ -67,7 +67,8 @@ export type Permission =
   | "inventory.edit"      // put stock in, take it out, move it between shelves
   | "inventory.adjust"    // correct a count, change a part's stock details, import a stock list
   | "inventory.prices"    // see and set part costs and stock value
-  | "workbook.billing";   // see every engineer's billable hours and expenses across jobs, and export them
+  | "workbook.billing"   // see every engineer's billable hours and expenses across jobs, and export them
+  | "connect.use";        // Ronchi Connect: connect to a customer's computer with their code and consent   // see every engineer's billable hours and expenses across jobs, and export them
 
 const ALL: Permission[] = [
   "settings.manage", "users.manage", "audit.view", "machines.view", "machines.add", "machines.edit",
@@ -81,9 +82,12 @@ const ALL: Permission[] = [
   "jobs.view", "jobs.schedule", "workbook.billing",
   "shipping.view", "shipping.edit",
   "inventory.view", "inventory.edit", "inventory.adjust", "inventory.prices",
+  "connect.use",
 ];
 
 const STAFF_BASE: Permission[] = ["boards.use", "boards.create", "chats.start", "files.send", "boards.export", "machines.view", "catalog.view", "kb.view", "kb.write", "software.view", "jobs.view", "shipping.view", "machinesales.view", "inventory.view"];
+// Remote support is for the people who support machines: service, engineering and field service engineers.
+const CONNECT: Permission[] = ["connect.use"];
 
 // Managers (Aaron, 2026-11-24: "paolo, steve, michele, and morad should all be manager level log
 // ins i am the only admin") get everything except managing people and reading the audit log.
@@ -96,12 +100,12 @@ export const PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   billing: new Set([...STAFF_BASE, "inventory.prices", "quotes.manage", "workbook.billing", "machinesales.prices", "partsorders.view", "partsorders.edit", "partsorders.prices", "partsorders.reports", "partsorders.export"]),
   // Scheduling (Meagan) also handles parts: she can take orders and track arrivals, without prices.
   scheduling: new Set([...STAFF_BASE, "inventory.edit", "inventory.adjust", "jobs.schedule", "shipping.edit", "partsorders.view", "partsorders.add", "partsorders.edit", "partsorders.export", "quotes.manage"]),
-  service: new Set([...STAFF_BASE, "inventory.edit", "machines.add", "machines.edit", "boards.moderate", "catalog.edit", "catalog.publish", "customers.manage", "customers.invite", "quotes.manage", "kb.edit_all", "kb.import", "kb.publish", "jobs.schedule", "shipping.edit"]),
+  service: new Set([...STAFF_BASE, ...CONNECT, "inventory.edit", "machines.add", "machines.edit", "boards.moderate", "catalog.edit", "catalog.publish", "customers.manage", "customers.invite", "quotes.manage", "kb.edit_all", "kb.import", "kb.publish", "jobs.schedule", "shipping.edit"]),
   sales: new Set([...STAFF_BASE, "inventory.edit", "inventory.prices", "customers.manage", "customers.invite", "quotes.manage", "cpsales.view", "cpsales.edit", "orders.view", "orders.add", "orders.edit", "orders.remove", "orders.import", "orders.export", "shipping.edit",
     "partsorders.view", "partsorders.add", "partsorders.edit", "partsorders.remove", "partsorders.prices", "partsorders.reports", "partsorders.export",
     "machinesales.add", "machinesales.edit", "machinesales.remove", "machinesales.prices"]),
-  engineering: new Set([...STAFF_BASE, "machines.add", "machines.edit", "catalog.edit", "catalog.publish", "kb.edit_all", "kb.import", "kb.publish", "software.manage"]),
-  tech: new Set([...STAFF_BASE]),
+  engineering: new Set([...STAFF_BASE, ...CONNECT, "machines.add", "machines.edit", "catalog.edit", "catalog.publish", "kb.edit_all", "kb.import", "kb.publish", "software.manage"]),
+  tech: new Set([...STAFF_BASE, ...CONNECT]),
 };
 
 /** What a role allows on its own, before any per-person changes. */
@@ -255,6 +259,9 @@ export const PERMISSION_GROUPS: { group: string; perms: { id: Permission; label:
     { id: "jobs.view", label: "See jobs", hint: "Field service jobs, each job's machine history, and adding files to a job." },
     { id: "jobs.schedule", label: "Schedule jobs", hint: "Make and change jobs, choose the field service engineers and send the job emails." },
     { id: "workbook.billing", label: "Billing from work orders", hint: "See every field service engineer's billable hours and expenses by week, and download them for invoicing." },
+  ] },
+  { group: "Ronchi Connect", perms: [
+    { id: "connect.use", label: "Connect to a customer's computer", hint: "See and control a customer's computer for remote support, after they give their code and press Allow." },
   ] },
   { group: "Shipping and receiving", perms: [
     { id: "shipping.view", label: "See shipments", hint: "What is going out and coming in, tracking links, and adding photos and papers." },

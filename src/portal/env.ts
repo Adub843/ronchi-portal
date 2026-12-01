@@ -31,6 +31,8 @@ export interface Env {
   // The portal's own Microsoft 365 app (docs/SHAREPOINT.md), so software downloads can come from
   // SharePoint through the portal. All three are secrets; without them downloads go straight to
   // SharePoint with each person's own Microsoft sign-in.
+  // Ronchi Connect's meeting point (connect/hub.ts), one Durable Object for everyone.
+  CONNECT?: DurableObjectNamespace;
   MS_TENANT_ID?: string;
   MS_CLIENT_ID?: string;
   MS_CLIENT_SECRET?: string;

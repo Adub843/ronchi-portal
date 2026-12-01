@@ -17,6 +17,8 @@ export const NAV: NavItem[] = [
   { to: "/boards", label: "Boards", group: "Messages", perm: "boards.use", count: "boards" },
   { to: "/jobs", label: "Jobs", group: "Service", perm: "jobs.view" },
   { to: "/kb", label: "Knowledge base", group: "Service", perm: "kb.view" },
+  // Remote support on a customer's computer (Aaron, 2026-11-30). Needs a real keyboard and mouse, so not on phones.
+  { to: "/connect", label: "Ronchi Connect", group: "Service", perm: "connect.use", phone: false },
   { to: "/machines", label: "Machines", group: "Machines", perm: "machines.view" },
   { to: "/catalog", label: "Parts catalog", group: "Machines", perm: "catalog.view" },
   { to: "/machine-sales", label: "Machine sales", group: "Sales", perm: "machinesales.view" },
