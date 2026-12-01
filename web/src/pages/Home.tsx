@@ -1,5 +1,8 @@
 import { api, can, type Me } from "../api";
-import type { Unread } from "../components/Alerts";
+import { NOTICES_EVENT, noticeText, type Notice, type Unread } from "../components/Alerts";
+import { useEffect } from "react";
+import { fmtTime } from "../api";
+import { navigate } from "../router";
 import { Link, PageHead, useLoad } from "../components/ui";
 import { t } from "../i18n";
 import { QuickLinks } from "../components/QuickLinks";
@@ -12,6 +15,16 @@ export function Home({ me, unread }: { me: Me; unread: Unread }) {
   const sees = ["jobs.view", "partsorders.view", "machinesales.view", "shipping.view", "inventory.view"].some((p) => can(me, p));
   const counts = useLoad<{ counts: Record<string, number> }>(() => (sees ? api("/home/counts") : Promise.resolve({ counts: {} })));
   const num = (k: string) => counts.data?.counts[k] ?? "–";
+  const notices = useLoad<{ notices: Notice[]; unread: number }>(() => api("/notices"));
+  useEffect(() => {
+    const again = () => notices.reload();
+    window.addEventListener(NOTICES_EVENT, again);
+    return () => window.removeEventListener(NOTICES_EVENT, again);
+  }, []);
+  const readNotice = async (n?: Notice) => {
+    await api("/notices/read", { body: n ? { id: n.id } : {} }).catch(() => {});
+    if (n) navigate(n.link); else notices.reload();
+  };
   const hour = new Date().getHours();
   useRoleNames();
   const greet = hour < 12 ? t("Good morning") : hour < 18 ? t("Good afternoon") : t("Good evening");
@@ -20,6 +33,23 @@ export function Home({ me, unread }: { me: Me; unread: Unread }) {
     <>
       <PageHead title={`${greet}, ${me.name.split(" ")[0]}`} sub={t("Ronchi America control hub")} tip="home.head" />
       <QuickLinks me={me} />
+      {!!notices.data?.notices.length && (
+        <section className="panel stack" aria-labelledby="fy-h">
+          <div className="row">
+            <h2 id="fy-h" style={{ margin: 0 }}>{t("For you")}</h2>
+            {notices.data.unread > 0 && <span className="pill p-acc">{t("{n} new", { n: notices.data.unread })}</span>}
+            <span className="spacer" />
+            {notices.data.unread > 0 && <button className="btn small" onClick={() => readNotice()}>{t("Mark all read")}</button>}
+          </div>
+          <ul className="history">
+            {notices.data.notices.map((n) => (
+              <li key={n.id} style={{ fontWeight: n.read ? 400 : 600 }}>
+                <button type="button" className="linklike" onClick={() => readNotice(n)}>{noticeText(n)}</button> <span className="muted" style={{ fontWeight: 400 }}>· {fmtTime(n.at)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="tiles">
         {can(me, "boards.use") && (
           <Link to="/chats" className="panel tile">

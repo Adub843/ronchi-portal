@@ -11,6 +11,7 @@ import { Hono } from "hono";
 import { randomId } from "../../shared/crypto";
 import type { AppEnv, SessionUser } from "../env";
 import { audit, now } from "../lib/db";
+import { notify } from "../lib/notices";
 import { body, fail, has, mustStr, requirePerm, str } from "../lib/http";
 import { ACCESS_LIVE, effective, readChanges } from "../lib/roles";
 
@@ -208,15 +209,16 @@ partsQuotes.delete("/:id", async (c) => {
 });
 
 /** Names of the active people who handle quote requests. */
-async function handlers(db: D1Database): Promise<string[]> {
+async function handlerPeople(db: D1Database): Promise<{ id: string; name: string }[]> {
   const { results } = await db.prepare(
-    `SELECT u.name, u.role,
+    `SELECT u.id, u.name, u.role,
             (SELECT group_concat(a.perm || '=' || a.allow) FROM user_access a WHERE a.user_id = u.id AND ${ACCESS_LIVE}) AS access,
             (SELECT ro.perms FROM roles ro WHERE ro.id = u.role) AS role_perms
        FROM users u WHERE u.status = 'active' ORDER BY u.name`,
-  ).all<{ name: string; role: string; access: string | null; role_perms: string | null }>();
-  return results.filter((r) => r.role !== "admin" && effective(r.role, readChanges(r.access), r.role_perms).has("quotes.manage")).map((r) => r.name);
+  ).all<{ id: string; name: string; role: string; access: string | null; role_perms: string | null }>();
+  return results.filter((r) => r.role !== "admin" && effective(r.role, readChanges(r.access), r.role_perms).has("quotes.manage")).map((r) => ({ id: r.id, name: r.name }));
 }
+const handlers = async (db: D1Database) => (await handlerPeople(db)).map((p) => p.name);
 
 /** Send the draft to the people who handle quote requests. */
 partsQuotes.post("/:id/send", async (c) => {
@@ -231,6 +233,8 @@ partsQuotes.post("/:id/send", async (c) => {
     .bind(at, at, str(b.notes, 2000), q.id).run();
   if (!done.meta.changes) fail(409, "This quote was already sent.");
   await audit(db, { userId: u.id, action: "parts_quote.send", targetType: "parts_quote", targetId: q.id, detail: { number: q.number, parts: count.n }, ip: c.get("ip") });
+  // Tell the people who handle quote requests that one arrived.
+  await notify(db, (await handlerPeople(db)).map((p) => p.id), { kind: "quote_request", detail: { number: q.number, from: u.name, parts: count.n }, link: `/quotes/staff/${q.id}`, by: u.id });
   return c.json({ quote: await shape(db, await open(db, q.id, u), u), sentTo: await handlers(db) });
 });
 

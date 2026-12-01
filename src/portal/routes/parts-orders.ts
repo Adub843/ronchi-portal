@@ -18,6 +18,7 @@ import {
 } from "../../shared/parts-orders";
 import type { AppEnv } from "../env";
 import { audit, now } from "../lib/db";
+import { noticeOrderStatus } from "../lib/notices";
 import { body, fail, has, requirePerm } from "../lib/http";
 import { partsCall } from "../lib/parts-site";
 import { loadSettings } from "../lib/settings-store";
@@ -198,6 +199,7 @@ export async function syncPartsOrdersForShipment(db: D1Database, shipmentId: str
       .bind(...keys.map((k) => set[k]), userId, t, order_id, o.revision).run();
     if (!r.meta.changes) continue; // someone saved the order at the same moment; their save runs autoStatus too
     await audit(db, { userId, action: "parts_order.update", targetType: "parts_order", targetId: order_id, detail: { changes: { status: [o.status, next] }, by: `shipment ${s?.number ?? ""}`.trim() }, ip });
+    await noticeOrderStatus(db, order_id, next, userId);
   }
 }
 
@@ -480,6 +482,8 @@ partsOrders.patch("/:id", async (c) => {
   ]);
   if (!res[0]!.meta.changes) stale();
   await audit(c.env.DB, { userId: u.id, action: "parts_order.update", targetType: "parts_order", targetId: id, detail: { changes: diff }, ip: c.get("ip") });
+  const moved = (diff as Record<string, unknown>).status;
+  if (Array.isArray(moved)) await noticeOrderStatus(c.env.DB, id, String(moved[1]), u.id);
   return c.json({ ok: true, revision: rev });
 });
 

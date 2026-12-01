@@ -82,6 +82,9 @@ describe("parts quotes", () => {
     expect(sent.status).toBe(200);
     expect(sent.data.quote.status).toBe("sent");
     expect(sent.data.sentTo).toContain("Meagan Test");
+    // Meagan gets a notice that it arrived; the sender does not.
+    expect((await meagan.json("/api/notices")).data.notices.find((n: any) => n.link === `/quotes/staff/${q.id}`)).toMatchObject({ kind: "quote_request", detail: { parts: 1 } });
+    expect((await tech.json("/api/notices")).data.notices.filter((n: any) => n.kind === "quote_request")).toEqual([]);
     const inbox = (await meagan.json("/api/parts-quotes?inbox=1")).data.quotes;
     expect(inbox.map((x: any) => x.id)).toContain(q.id);
     expect(inbox.find((x: any) => x.id === q.id).from).toBeTruthy();
