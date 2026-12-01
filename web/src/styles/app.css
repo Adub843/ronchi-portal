@@ -909,3 +909,10 @@ table.ships tr.ship-day th { text-align: left; padding-top: 14px; font-weight: 6
   table.phone-cards td:nth-child(4){grid-column:2;grid-row:1;justify-self:end;white-space:nowrap}
   table.phone-cards td:nth-child(2),table.phone-cards td:nth-child(3){color:var(--ink)}
 }
+
+/* Home: one search box for the whole portal. */
+.find-any{margin-bottom:16px}
+.find-any>input{width:100%;padding:12px 14px;font:inherit}
+.find-hits{margin-top:8px;display:flex;flex-direction:column;gap:2px;padding:8px}
+.find-hit{display:flex;gap:10px;align-items:baseline;padding:8px;border-radius:6px;text-decoration:none;color:var(--ink);flex-wrap:wrap}
+.find-hit:hover,.find-hit:focus{background:var(--accent-soft);outline:0}
