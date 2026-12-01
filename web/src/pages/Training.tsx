@@ -114,8 +114,8 @@ function Sheet({ machine, track, user, onClose }: { machine: string; track: Trac
 
 /**
  * Training checklist sheet (Aaron, 2026-12-01): a stand-alone document for training a customer's
- * people on site. It lists this machine's functions from its own manual with an empty box per
- * person. Nothing is ticked or kept in the portal: the field service engineer prints it or saves
+ * people on site. It lists this machine's functions from its own manual with one box to tick
+ * per line. Nothing is ticked or kept in the portal: the field service engineer prints it or saves
  * it as a PDF, fills it in on site and attaches it to the service report.
  */
 const SHEET_PEOPLE = 6;
@@ -149,19 +149,19 @@ function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => 
           <div className="tr-sheet-fields">
             <div>{t("Customer")}</div><div>{t("Job number")}</div><div>{t("Date")}</div><div>{t("Trained by (field service engineer)")}</div>
           </div>
-          <p className="tr-sheet-how">{t("Write each person's name at the top of a column. Tick the box when the person was trained on the line.")}</p>
+          <p className="tr-sheet-how">{t("Tick the box for each line covered in the training. The people trained write their name and sign below.")}</p>
           {!courses.length && <p>{t("This machine's manual has no lessons for this course.")}</p>}
           {courses.map((k) => (
             <table key={k.track} className="tr-sheet-grid">
               <thead>
-                <tr><th className="tr-sheet-line">{t(k.track === "operator" ? "Operator training" : "Technician training")}</th>{cols.map((n) => <th key={n} className="tr-sheet-name"><span>{n}</span></th>)}</tr>
+                <tr><th className="tr-sheet-line">{t(k.track === "operator" ? "Operator training" : "Technician training")}</th><th className="tr-sheet-one">{t("Trained")}</th></tr>
               </thead>
               <tbody>
                 {k.modules.map((m) => [
-                  <tr key={m.key} className="tr-sheet-group"><td colSpan={SHEET_PEOPLE + 1}>{t(m.title)}</td></tr>,
-                  ...m.lessons.map((l) => <tr key={l.id}><td>{l.title}</td>{cols.map((n) => <td key={n} className="tr-sheet-box"><i /></td>)}</tr>),
+                  <tr key={m.key} className="tr-sheet-group"><td colSpan={2}>{t(m.title)}</td></tr>,
+                  ...m.lessons.map((l) => <tr key={l.id}><td>{l.title}</td><td className="tr-sheet-box"><i /></td></tr>),
                 ])}
-                {[1, 2, 3].map((n) => <tr key={`w${n}`}><td className="tr-sheet-write">{n === 1 ? t("Other (write in)") : " "}</td>{cols.map((c) => <td key={c} className="tr-sheet-box"><i /></td>)}</tr>)}
+                {[1, 2, 3].map((n) => <tr key={`w${n}`}><td className="tr-sheet-write">{n === 1 ? t("Other (write in)") : " "}</td><td className="tr-sheet-box"><i /></td></tr>)}
               </tbody>
             </table>
           ))}
@@ -174,7 +174,7 @@ function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => 
             <div style={{ flex: 1 }}>{t("Customer supervisor name and signature")}</div>
             <div style={{ flex: "0 0 140px" }}>{t("Date")}</div>
           </div>
-          <p className="tr-sheet-foot">{t("The lines come from this machine's own manual. More than {n} people: use a second copy.", { n: SHEET_PEOPLE })}</p>
+          <p className="tr-sheet-foot">{t("The lines come from this machine's own manual.")}</p>
         </div>
       )}
     </div>
@@ -294,7 +294,7 @@ export function TrainingTab({ me }: { me: Me | null }) {
             <Card machine={machine} track="maintenance" onOpen={() => setTrack("maintenance")} />
             <div className="panel tr-card">
               <h3>{t("Training checklist sheet")}</h3>
-              <p className="muted">{t("For training the customer's people on site. A sheet of this machine's functions from its manual, with a box to tick for each person. Print it or save it as a PDF and attach it to the service report.")}</p>
+              <p className="muted">{t("For training the customer's people on site. A sheet of this machine's functions from its manual, with a box to tick for each line. Print it or save it as a PDF and attach it to the service report.")}</p>
               <button type="button" className="btn primary" onClick={() => setChecklist(true)}>{t("Open the sheet")}</button>
             </div>
           </div>
