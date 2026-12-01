@@ -72,6 +72,11 @@ export const AREAS: Area[] = [
     ),
   },
   {
+    id: "connect", paths: ["/connect"],
+    title: T("Ronchi Connect", "Ronchi Connect", "Ronchi Connect"),
+    blurb: T("Remote support: see and control a customer's computer after they give their code and press Allow.", "Asistencia remota: ver y controlar la computadora de un cliente después de que dé su código y pulse Permitir.", "Assistenza remota: vedere e controllare il computer di un cliente dopo che ha dato il codice e premuto Consenti."),
+  },
+  {
     id: "machines", paths: ["/machines"],
     title: T("Machines", "Máquinas", "Macchine"),
     blurb: T("The list of every Ronchi machine in the field, and each machine's page.", "La lista de todas las máquinas Ronchi en campo y la página de cada máquina.", "L'elenco di tutte le macchine Ronchi installate e la pagina di ogni macchina."),
@@ -608,6 +613,19 @@ export const GUIDES: Guide[] = [
       T("Under Alarm help and training for their machines, each machine shows what is ready for the customer and how many entries are held as Ronchi only. Press Publish to the customer site.", "En Ayuda con alarmas y capacitación para sus máquinas, cada máquina muestra lo que está listo para el cliente y cuántas entradas quedan solo para Ronchi. Pulse Publicar en el sitio de clientes.", "In Aiuto allarmi e formazione per le loro macchine, ogni macchina mostra cosa è pronto per il cliente e quante voci restano solo per Ronchi. Premi Pubblica sul sito clienti."),
       T("Entries about live electrical work, passwords or parameter changes, electrician work, installation and decommissioning are held. Press Review the held entries, read the entry, and press Approve for customers only if a customer may safely do it. One approval covers the same page on every machine.", "Las entradas sobre trabajos eléctricos con tensión, contraseñas o cambios de parámetros, trabajos de electricista, instalación y desmantelamiento quedan retenidas. Pulse Revisar las entradas retenidas, lea la entrada y pulse Aprobar para clientes solo si un cliente puede hacerlo con seguridad. Una aprobación vale para la misma página en todas las máquinas.", "Le voci su lavori elettrici sotto tensione, password o modifiche ai parametri, lavori da elettricista, installazione e dismissione restano trattenute. Premi Rivedi le voci trattenute, leggi la voce e premi Approva per i clienti solo se un cliente può farlo in sicurezza. Un'approvazione vale per la stessa pagina su tutte le macchine."),
       T("After approving, press Publish again. Take down removes a machine's alarm help and training from the customer site.", "Después de aprobar, pulse Publicar de nuevo. Retirar quita del sitio de clientes la ayuda con alarmas y la capacitación de una máquina.", "Dopo aver approvato, premi Pubblica di nuovo. Rimuovi toglie dal sito clienti l'aiuto allarmi e la formazione di una macchina."),
+    ],
+  },
+  {
+    id: "connect-session", area: "connect", needs: ["connect.use"], open: "/connect",
+    title: T("Connect to a customer's computer", "Conectarse a la computadora de un cliente", "Collegarsi al computer di un cliente"),
+    summary: T("Remote support with Ronchi Connect. Nothing is shared until the customer presses Allow, and they can stop it at any time.", "Asistencia remota con Ronchi Connect. No se comparte nada hasta que el cliente pulsa Permitir, y puede detenerlo en cualquier momento.", "Assistenza remota con Ronchi Connect. Non si condivide nulla finché il cliente non preme Consenti, e può fermare tutto in ogni momento."),
+    steps: [
+      T("Ask the customer to open their Ronchi program, press Get remote help and read you the 9-digit code.", "Pida al cliente que abra su programa Ronchi, pulse Obtener ayuda remota y le lea el código de 9 dígitos.", "Chiedi al cliente di aprire il programma Ronchi, premere Ottieni assistenza remota e leggerti il codice di 9 cifre."),
+      T("Open Ronchi Connect under Service, type the code and press Connect. The customer sees your name and has one minute to press Allow.", "Abra Ronchi Connect en Servicio, escriba el código y pulse Conectar. El cliente ve su nombre y tiene un minuto para pulsar Permitir.", "Apri Ronchi Connect in Assistenza, scrivi il codice e premi Collega. Il cliente vede il tuo nome e ha un minuto per premere Consenti."),
+      T("Their screen appears. Click on it to use your mouse and keyboard there. If it says View only, the customer has not allowed control or has paused it.", "Aparece su pantalla. Haga clic en ella para usar allí su ratón y teclado. Si dice Solo ver, el cliente no ha permitido el control o lo ha pausado.", "Compare il loro schermo. Cliccaci sopra per usare lì mouse e tastiera. Se dice Solo visione, il cliente non ha consentito il controllo o lo ha messo in pausa."),
+      T("Use Send keys for combinations like Alt + Tab, Clipboard to pass text, and the Files tab to send or ask for a file.", "Use Enviar teclas para combinaciones como Alt + Tab, Portapapeles para pasar texto y la pestaña Archivos para enviar o pedir un archivo.", "Usa Invia tasti per combinazioni come Alt + Tab, Appunti per passare testo e la scheda File per inviare o chiedere un file."),
+      T("On the Notes tab, type the machine number and what you found. The notes, the chat and who connected are saved under Past sessions. The screen itself is never recorded.", "En la pestaña Notas, escriba el número de máquina y lo que encontró. Las notas, el chat y quién se conectó se guardan en Sesiones anteriores. La pantalla nunca se graba.", "Nella scheda Note, scrivi il numero di macchina e cosa hai trovato. Le note, la chat e chi si è collegato restano in Sessioni passate. Lo schermo non viene mai registrato."),
+      T("Press Leave when you are done. The customer's code stops working and they get a new one for next time.", "Pulse Salir cuando termine. El código del cliente deja de funcionar y recibe uno nuevo para la próxima vez.", "Premi Esci quando hai finito. Il codice del cliente smette di funzionare e ne riceve uno nuovo per la prossima volta."),
     ],
   },
   {
