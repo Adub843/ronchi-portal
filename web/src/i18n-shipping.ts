@@ -13,6 +13,9 @@ export const SHIPPING_DYNAMIC = [
 
 const E: [string, string, string][] = [
   // [English, Spanish, Italian]
+  ["QR label", "Etiqueta QR", "Etichetta QR"],
+  ["QR code", "Código QR", "Codice QR"],
+  ["Scan it with a phone camera to open this record. It asks for sign-in first.", "Escanéela con la cámara del teléfono para abrir este registro. Primero pide iniciar sesión.", "Scansionala con la fotocamera del telefono per aprire questo record. Prima chiede l'accesso."],
   ["Inspected, deciding", "Inspeccionado, por decidir", "Ispezionato, da decidere"],
   ["Repair and send back", "Reparar y devolver", "Riparare e rispedire"],
   ["Replace", "Reemplazar", "Sostituire"],

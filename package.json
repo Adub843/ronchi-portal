@@ -37,6 +37,7 @@
     "hono": "4.13.17",
     "occt-import-js": "0.0.23",
     "pdfjs-dist": "6.5.438",
+    "qrcode-generator": "2.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0"

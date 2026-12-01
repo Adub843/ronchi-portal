@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toCsv } from "../../../src/shared/csv";
 import { ADJUST_REASONS, ISSUE_REASONS, ITEM_LABELS, MAX_COUNT_LINES, MAX_IMPORT, MOVE_LABELS, readStockCsv, type MoveType } from "../../../src/shared/inventory";
 import { api, can, fmtTime, type Me } from "../api";
+import { QrLabel } from "../components/QrLabel";
 import { Empty, ErrorNote, Link, PageHead, toast, useLoad } from "../components/ui";
 import { loc, t } from "../i18n";
 import { navigate } from "../router";
@@ -36,7 +37,9 @@ const VIEWS: Record<View, (i: Row) => boolean> = { all: (i) => i.active, low: (i
 export function Inventory({ me }: { me: Me }) {
   const { data, error, reload } = useLoad<{ items: Row[] }>(() => api("/inventory"));
   const [view, setView] = useState<View>("all");
-  const [q, setQ] = useState("");
+  // A shelf label opens this page with ?shelf=<name>: the list starts filtered to that shelf.
+  const scanned = useMemo(() => new URLSearchParams(typeof location !== "undefined" ? location.search : "").get("shelf")?.slice(0, 60) ?? "", []);
+  const [q, setQ] = useState(scanned);
   const [adding, setAdding] = useState(false);
   const prices = can(me, "inventory.prices");
   const all = data?.items ?? [];
@@ -113,6 +116,7 @@ export function Inventory({ me }: { me: Me }) {
       </div>
       {kitsOpen && <Kits me={me} data={kits.data ?? null} error={kits.error} reload={() => { kits.reload(); reload(); }} />}
       {!kitsOpen && <>
+      {scanned && q === scanned && <p className="row inv-pills"><span className="pill p-info">{t("Shelf {shelf}", { shelf: scanned })}</span>{can(me, "inventory.adjust") && <Link to={`/inventory/count?shelf=${enc(scanned)}`}>{t("Count this shelf")}</Link>}</p>}
       <div className="row cp-filters">
         <input className="panel" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search part number, description or shelf")} aria-label={t("Search stock")} />
         <button className="btn" onClick={exportCsv} disabled={!shown.length}>{t("Export CSV")}</button>
@@ -367,16 +371,19 @@ function StockMove({ me, part, shelves = [], only, onDone }: { me: Me; part?: Ro
 export function InventoryPart({ code, me }: { code: string; me: Me }) {
   const { data, error, reload } = useLoad<{ item: Row; levels: Row[]; moves: Row[]; holding: Row[]; catalogName: string | null }>(() => api(`/inventory/part/${enc(code)}`), [code]);
   const [acting, setActing] = useState(false);
+  const [label, setLabel] = useState(false);
   const [editing, setEditing] = useState(false);
   if (error) return <ErrorNote error={error} />;
   if (!data) return <div className="boot" aria-busy="true" />;
   const i = data.item;
   const prices = can(me, "inventory.prices");
+  if (label) return <QrLabel path={`/inventory/${enc(i.part_code)}`} title={i.part_code} lines={[i.description ?? data.catalogName, i.bin && `${t("Shelf")} ${i.bin}`]} onClose={() => setLabel(false)} />;
   const canMove = can(me, "inventory.edit") || can(me, "inventory.adjust");
   const box = (label: string, value: string, warn = false) => <div className={`panel cp-tile ms-tile${warn ? " warn" : ""}`}><span className="n">{value}</span><span className="l">{label}</span></div>;
   return (
     <>
       <PageHead title={i.part_code} sub={i.description ?? data.catalogName ?? ""}>
+        <button className="btn" onClick={() => setLabel(true)}>{t("QR label")}</button>
         {can(me, "inventory.adjust") && <button className="btn" onClick={() => setEditing(!editing)}>{t("Edit details")}</button>}
         {canMove && <button className="btn primary" onClick={() => setActing(!acting)}>{t("Change stock")}</button>}
       </PageHead>
@@ -517,7 +524,9 @@ export function InventoryImport({ me }: { me: Me }) {
 export function InventoryCount({ me }: { me: Me }) {
   const known = useLoad<{ shelves: string[] }>(() => api("/inventory/shelves"));
   const [shelf, setShelf] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  // A shelf label (or the link on the stock list) opens the count for that shelf straight away.
+  const [open, setOpen] = useState<string | null>(() => new URLSearchParams(typeof location !== "undefined" ? location.search : "").get("shelf")?.trim().slice(0, 60) || null);
+  const [label, setLabel] = useState(false);
   const [lines, setLines] = useState<Row[]>([]);
   const [note, setNote] = useState("");
   const [found, setFound] = useState("");
@@ -536,6 +545,7 @@ export function InventoryCount({ me }: { me: Me }) {
   }, [open]);
 
   if (!can(me, "inventory.adjust")) return <ErrorNote error="Your role doesn't allow this." />;
+  if (label && open) return <QrLabel path={`/inventory?shelf=${enc(open)}`} title={t("Shelf {shelf}", { shelf: open })} lines={[t("Scan to see what is on this shelf or to count it")]} onClose={() => setLabel(false)} />;
   const typed = lines.filter((l) => String(l.counted).trim() !== "");
   const differs = typed.filter((l) => Number(l.counted) !== l.qty).length;
   const set = (code: string, v: string) => setLines(lines.map((l) => (l.part_code === code ? { ...l, counted: v } : l)));
@@ -585,7 +595,7 @@ export function InventoryCount({ me }: { me: Me }) {
         </form>
       ) : (
         <div className="panel stack">
-          <h2>{t("Shelf {shelf}", { shelf: open })}</h2>
+          <div className="row" style={{ justifyContent: "space-between" }}><h2 style={{ margin: 0 }}>{t("Shelf {shelf}", { shelf: open })}</h2><button type="button" className="btn small" onClick={() => setLabel(true)}>{t("QR label for this shelf")}</button></div>
           <p className="muted">{t("Type the number you counted beside each part. A part you leave empty is not changed. Type 0 for a part that is not there. Up to {n} parts at a time.", { n: MAX_COUNT_LINES })}</p>
           {!lines.length && !err && <Empty>{t("The portal has nothing on this shelf. Add the parts you find below.")}</Empty>}
           {!!lines.length && (
