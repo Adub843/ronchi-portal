@@ -130,6 +130,26 @@ export function guessCarrier(number: string): string | null {
   return null;
 }
 
+// ---- Customer returns (RMA) and samples ----
+
+/** What was decided about a return once it was looked at. */
+export const RETURN_OUTCOMES = ["inspected", "repair", "replace", "credit"] as const;
+export type ReturnOutcome = (typeof RETURN_OUTCOMES)[number];
+export const RETURN_OUTCOME_LABEL: Record<ReturnOutcome, string> = { inspected: "Inspected, deciding", repair: "Repair and send back", replace: "Replace", credit: "Credit the customer" };
+export const isReturnOutcome = (v: unknown): v is ReturnOutcome => typeof v === "string" && (RETURN_OUTCOMES as readonly string[]).includes(v);
+
+/** What happened to customer samples in the end. */
+export const SAMPLE_ENDS = ["returned", "disposed"] as const;
+export const SAMPLE_END_LABEL: Record<(typeof SAMPLE_ENDS)[number], string> = { returned: "Samples returned", disposed: "Samples disposed of" };
+export const isSampleEnd = (v: unknown): v is (typeof SAMPLE_ENDS)[number] => typeof v === "string" && (SAMPLE_ENDS as readonly string[]).includes(v);
+
+/** The next RMA number this year: RMA-2026-0007. */
+export function nextRma(year: number, highest: string | null): string {
+  const prefix = `RMA-${year}-`;
+  const last = highest?.startsWith(prefix) ? Number(highest.slice(prefix.length)) || 0 : 0;
+  return prefix + String(last + 1).padStart(4, "0");
+}
+
 // ---- Numbers ----
 
 /** The next shipment number: SH-2026-0042 out, RC-2026-0042 in, from the highest one this year. */
@@ -201,6 +221,9 @@ export const SHIP_MAX = {
   broker: 120,         // in from Italy: customs broker
   problem_note: 2000,
   notes: 10_000,
+  return_reason: 600,  // customer return: why it came back
+  return_of: 40,       // customer return: the shipment number it went out on
+  sample_location: 200, // samples: where the bottles and caps are kept
 } as const;
 export type ShipTextField = keyof typeof SHIP_MAX;
 export const SHIP_TEXT_FIELDS = Object.keys(SHIP_MAX) as ShipTextField[];

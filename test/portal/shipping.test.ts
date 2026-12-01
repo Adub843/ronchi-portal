@@ -304,3 +304,44 @@ describe("orders waiting to ship", () => {
     expect([...kinds]).toEqual(["parts_order"]);
   });
 });
+
+describe("customer returns and samples", () => {
+  it("a customer return gets an RMA number, keeps the reason and the shipment it came from, and records what was decided", async () => {
+    const m = await person("scheduling");
+    const sent = (await m.json("/api/shipping", { body: outgoing() })).data;
+    const r = await m.json("/api/shipping", { body: { direction: "in", kind: "return", party: "Acme Bottling", machine: "4110mb", return_reason: "Wrong star wheel size", return_of: sent.number.toLowerCase(), lines: [{ part_code: "R-2210", description: "Star wheel 38mm", qty: 1 }] } });
+    expect(r.status).toBe(200);
+    const one = (await m.json(`/api/shipping/${r.data.id}`)).data;
+    expect(one.shipment.rma_number).toMatch(new RegExp(`^RMA-${year}-\\d{4}$`));
+    expect(one.shipment).toMatchObject({ return_reason: "Wrong star wheel size", return_of: sent.number, return_outcome: null });
+    expect(one.returnOf).toEqual({ id: sent.id, number: sent.number });
+    // The next return counts up; a supplier delivery gets no RMA number.
+    const r2 = await m.json("/api/shipping", { body: { direction: "in", kind: "return", party: "Beta Foods" } });
+    const two = (await m.json(`/api/shipping/${r2.data.id}`)).data.shipment;
+    expect(Number(two.rma_number.slice(-4))).toBe(Number(one.shipment.rma_number.slice(-4)) + 1);
+    const sup = await m.json("/api/shipping", { body: incoming() });
+    expect((await m.json(`/api/shipping/${sup.data.id}`)).data.shipment.rma_number).toBe(null);
+    // Changed into a return later: it gets its number then.
+    expect((await m.json(`/api/shipping/${sup.data.id}`, { method: "PATCH", body: { revision: 1, kind: "return" } })).status).toBe(200);
+    expect((await m.json(`/api/shipping/${sup.data.id}`)).data.shipment.rma_number).toMatch(/^RMA-/);
+    // What was decided.
+    expect((await m.json(`/api/shipping/${r.data.id}`, { method: "PATCH", body: { revision: one.shipment.revision, return_outcome: "sideways" } })).status).toBe(400);
+    expect((await m.json(`/api/shipping/${r.data.id}`, { method: "PATCH", body: { revision: one.shipment.revision, return_outcome: "replace" } })).status).toBe(200);
+    expect((await m.json(`/api/shipping/${r.data.id}`)).data.shipment.return_outcome).toBe("replace");
+    // Found by its RMA number in the list.
+    const found = await m.json(`/api/shipping?q=${one.shipment.rma_number}`);
+    expect(found.data.shipments.map((s: any) => s.id)).toEqual([r.data.id]);
+  });
+
+  it("samples keep where they are stored and a return or dispose by date, until marked returned or disposed of", async () => {
+    const m = await person("scheduling");
+    const r = await m.json("/api/shipping", { body: { direction: "in", kind: "samples", party: "Acme Bottling", sample_location: "Rack 3, bin C", sample_due: "2026-12-15" } });
+    expect(r.status).toBe(200);
+    expect((await m.json("/api/shipping", { body: { direction: "in", kind: "samples", party: "Acme", sample_due: "soon" } })).status).toBe(400);
+    const row = (await m.json("/api/shipping?q=Acme%20Bottling&direction=in")).data.shipments.find((s: any) => s.id === r.data.id);
+    expect(row).toMatchObject({ sample_due: "2026-12-15", sample_done: null });
+    expect((await m.json(`/api/shipping/${r.data.id}`, { method: "PATCH", body: { revision: 1, sample_done: "kept" } })).status).toBe(400);
+    expect((await m.json(`/api/shipping/${r.data.id}`, { method: "PATCH", body: { revision: 1, sample_done: "disposed" } })).status).toBe(200);
+    expect((await m.json(`/api/shipping/${r.data.id}`)).data.shipment).toMatchObject({ sample_location: "Rack 3, bin C", sample_done: "disposed" });
+  });
+});
