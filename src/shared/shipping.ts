@@ -261,3 +261,44 @@ export type Source = (typeof SOURCES)[number];
 export const isSource = (v: unknown): v is Source => typeof v === "string" && (SOURCES as readonly string[]).includes(v);
 
 export const MAX_LINES = 100;
+
+// ---- Commercial invoice (customs paper for a shipment leaving the country) ----
+
+export const INCOTERMS = ["EXW", "FCA", "CPT", "CIP", "DAP", "DPU", "DDP", "FOB", "CIF"] as const;
+export const EXPORT_REASONS = ["sale", "repair", "samples", "return", "warranty"] as const;
+export const EXPORT_REASON_LABEL: Record<(typeof EXPORT_REASONS)[number], string> = {
+  sale: "Sale", repair: "Repair and return", samples: "Samples, no commercial value", return: "Return to supplier", warranty: "Warranty replacement, no charge",
+};
+export type CustomsLine = { line_id: string; hs_code: string | null; origin: string | null; unit_value: number | null };
+
+/** Check one invoice line as typed. HS codes are 6 to 10 digits, written with or without dots. */
+export function cleanCustomsLine(raw: unknown): CustomsLine {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  if (typeof r.line_id !== "string" || !r.line_id) throw new Error("A line is missing.");
+  const hs = typeof r.hs_code === "string" ? r.hs_code.trim() : "";
+  if (hs && !/^\d{4}(\.?\d{2}){1,3}$/.test(hs)) throw new Error("A tariff (HS) code is 6 to 10 digits, like 8422.90.9195.");
+  const origin = typeof r.origin === "string" ? r.origin.trim().slice(0, 60) : "";
+  const v = r.unit_value === null || r.unit_value === undefined || r.unit_value === "" ? null : Number(r.unit_value);
+  if (v !== null && (!Number.isFinite(v) || v < 0 || v > 100_000_000)) throw new Error("A value each must be a number, zero or more.");
+  return { line_id: r.line_id, hs_code: hs || null, origin: origin || null, unit_value: v === null ? null : Math.round(v * 100) / 100 };
+}
+
+// ---- Landed cost of a delivery ----
+
+/**
+ * Share freight, duty and fees over the lines and give the landed cost each.
+ * Shared by value (cost each times quantity); when no line has a cost yet, by quantity.
+ * A line with no cost of its own gets only its share when sharing by quantity, and nothing otherwise.
+ */
+export function landedCosts(lines: { id: string; qty: number; unit_cost: number | null }[], extras: number): Record<string, number | null> {
+  const value = (l: { qty: number; unit_cost: number | null }) => (l.unit_cost ?? 0) * l.qty;
+  const totalValue = lines.reduce((a, l) => a + value(l), 0);
+  const totalQty = lines.reduce((a, l) => a + l.qty, 0);
+  const out: Record<string, number | null> = {};
+  for (const l of lines) {
+    if (l.qty <= 0) { out[l.id] = null; continue; }
+    if (totalValue > 0) out[l.id] = l.unit_cost === null ? null : Math.round((l.unit_cost + (extras * value(l)) / totalValue / l.qty) * 100) / 100;
+    else out[l.id] = totalQty > 0 && extras > 0 ? Math.round((extras / totalQty) * 100) / 100 : null;
+  }
+  return out;
+}

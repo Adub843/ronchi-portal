@@ -17,8 +17,8 @@ import { isOpen, isShipped } from "../../shared/change-parts";
 import { randomId } from "../../shared/crypto";
 import { cleanName, fileInfo, fileProblem, MAX_FILES_PER_MESSAGE, MAX_MESSAGE_BYTES } from "../../shared/files";
 import {
-  cleanPackages, DONE_STATUSES, firstStatus, FREIGHT_OPTIONS, isCarrier, isDirection, isKindFor, isMode, isProblem, isSource, isStatusFor,
-  MAX_LINES, nextNumber, nextRma, isReturnOutcome, isSampleEnd, packageTotals, receiveStatus, SHIP_MAX, SHIP_TEXT_FIELDS, trackingLinks, type Direction, type Package, type Source,
+  cleanCustomsLine, cleanPackages, DONE_STATUSES, EXPORT_REASONS, INCOTERMS, type CustomsLine, firstStatus, FREIGHT_OPTIONS, isCarrier, isDirection, isKindFor, isMode, isProblem, isSource, isStatusFor,
+  MAX_LINES, nextNumber, nextRma, isReturnOutcome, isSampleEnd, landedCosts, packageTotals, receiveStatus, SHIP_MAX, SHIP_TEXT_FIELDS, trackingLinks, type Direction, type Package, type Source,
 } from "../../shared/shipping";
 import type { AppEnv, SessionUser } from "../env";
 import { partsOrdersOnShipment, syncPartsOrdersForShipment } from "./parts-orders";
@@ -534,6 +534,138 @@ shipping.post("/", async (c) => {
   await syncPartsOrdersForShipment(db, id, u.id, c.get("ip"));
   await stockForShipment(db, id, u.id, { take: true });
   return c.json({ id, number });
+});
+
+// ---- Commercial invoice ----
+// The tariff code and country of origin are for anyone who ships. The values are money, so they are
+// sent to, and taken from, only people who may see parts order prices.
+
+type CustomsRow = { incoterm: string | null; reason: string | null; lines: string; updated_at: string };
+
+shipping.get("/:id/customs", async (c) => {
+  const u = requirePerm(c, "shipping.view");
+  const db = c.env.DB;
+  const s = await loadShipment(db, c.req.param("id"));
+  const mayPrice = has(u, "partsorders.prices");
+  const row = await db.prepare("SELECT incoterm, reason, lines, updated_at FROM shipment_customs WHERE shipment_id = ?").bind(s.id).first<CustomsRow>();
+  const lines = parseJson<CustomsLine[]>(row?.lines ?? null, []).map((l) => (mayPrice ? l : { ...l, unit_value: null }));
+  // The price on the parts order line each packing line came from, to start from.
+  const suggested: Record<string, number> = {};
+  if (mayPrice) {
+    const { results } = await db.prepare(
+      "SELECT l.id, p.unit_price FROM shipment_lines l JOIN parts_order_lines p ON p.id = l.source_id WHERE l.shipment_id = ? AND l.source_type = 'parts_order_line' AND p.unit_price IS NOT NULL",
+    ).bind(s.id).all<{ id: string; unit_price: number }>();
+    for (const r of results) suggested[r.id] = r.unit_price;
+  }
+  return c.json({ customs: { incoterm: row?.incoterm ?? null, reason: row?.reason ?? null, lines, updated_at: row?.updated_at ?? null }, mayPrice, suggested });
+});
+
+shipping.put("/:id/customs", async (c) => {
+  const u = requirePerm(c, "shipping.edit");
+  const db = c.env.DB;
+  const s = await loadShipment(db, c.req.param("id"));
+  if (s.direction !== "out") fail(400, "A commercial invoice is for a shipment going out.");
+  const b = await body(c);
+  const incoterm = b.incoterm ? String(b.incoterm).toUpperCase() : null;
+  if (incoterm && !(INCOTERMS as readonly string[]).includes(incoterm)) fail(400, "Pick the terms of sale from the list.");
+  const reason = b.reason ? String(b.reason) : null;
+  if (reason && !(EXPORT_REASONS as readonly string[]).includes(reason)) fail(400, "Pick the reason for export from the list.");
+  if (!Array.isArray(b.lines) || b.lines.length > MAX_LINES) fail(400, "Send the invoice lines.");
+  let lines: CustomsLine[];
+  try { lines = (b.lines as unknown[]).map(cleanCustomsLine); } catch (e) { fail(400, (e as Error).message); }
+  const own = new Set((await db.prepare("SELECT id FROM shipment_lines WHERE shipment_id = ?").bind(s.id).all<{ id: string }>()).results.map((r) => r.id));
+  if (lines!.some((l) => !own.has(l.line_id)) || new Set(lines!.map((l) => l.line_id)).size !== lines!.length) fail(400, "Those lines are not on this shipment.");
+  // Someone who may not see prices keeps whatever values are already there.
+  if (!has(u, "partsorders.prices")) {
+    const row = await db.prepare("SELECT lines FROM shipment_customs WHERE shipment_id = ?").bind(s.id).first<{ lines: string }>();
+    const kept = new Map(parseJson<CustomsLine[]>(row?.lines ?? null, []).map((l) => [l.line_id, l.unit_value]));
+    lines = lines!.map((l) => ({ ...l, unit_value: kept.get(l.line_id) ?? null }));
+  }
+  await db.prepare(
+    "INSERT INTO shipment_customs (shipment_id, incoterm, reason, lines, updated_at, updated_by) VALUES (?,?,?,?,?,?) ON CONFLICT(shipment_id) DO UPDATE SET incoterm = excluded.incoterm, reason = excluded.reason, lines = excluded.lines, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+  ).bind(s.id, incoterm, reason, JSON.stringify(lines!), now(), u.id).run();
+  // The log says that it changed, never the amounts.
+  await audit(db, { userId: u.id, action: "shipment.customs", targetType: "shipment", targetId: s.id, detail: { incoterm, reason, lines: lines!.length }, ip: c.get("ip") });
+  return c.json({ ok: true });
+});
+
+// ---- Landed cost of a delivery ----
+// What each part cost once freight, duty and fees are shared over the lines. Money from end to end:
+// every route here needs inventory.prices, and the activity log records that it changed, not the amounts.
+
+type CostLine = { line_id: string; unit_cost: number | null };
+type CostRow = { freight: number | null; duty: number | null; fees: number | null; lines: string; applied_at: string | null; updated_at: string };
+
+async function loadCosts(db: D1Database, id: string) {
+  const row = await db.prepare("SELECT freight, duty, fees, lines, applied_at, updated_at FROM shipment_costs WHERE shipment_id = ?").bind(id).first<CostRow>();
+  const { results: lines } = await db.prepare("SELECT id, part_code, qty FROM shipment_lines WHERE shipment_id = ? ORDER BY line_no").bind(id).all<{ id: string; part_code: string | null; qty: number }>();
+  const typed = new Map(parseJson<CostLine[]>(row?.lines ?? null, []).map((l) => [l.line_id, l.unit_cost]));
+  const each = lines.map((l) => ({ id: l.id, part_code: l.part_code, qty: l.qty, unit_cost: typed.get(l.id) ?? null }));
+  const extras = (row?.freight ?? 0) + (row?.duty ?? 0) + (row?.fees ?? 0);
+  return { row, each, landed: landedCosts(each, extras) };
+}
+
+shipping.get("/:id/costs", async (c) => {
+  requirePerm(c, "shipping.view");
+  requirePerm(c, "inventory.prices");
+  const s = await loadShipment(c.env.DB, c.req.param("id"));
+  const { row, each, landed } = await loadCosts(c.env.DB, s.id);
+  return c.json({ costs: { freight: row?.freight ?? null, duty: row?.duty ?? null, fees: row?.fees ?? null, applied_at: row?.applied_at ?? null, lines: each.map((l) => ({ line_id: l.id, unit_cost: l.unit_cost, landed: landed[l.id] ?? null })) } });
+});
+
+shipping.put("/:id/costs", async (c) => {
+  const u = requirePerm(c, "shipping.edit");
+  requirePerm(c, "inventory.prices");
+  const db = c.env.DB;
+  const s = await loadShipment(db, c.req.param("id"));
+  if (s.direction !== "in") fail(400, "Landed cost is for a delivery coming in.");
+  const b = await body(c);
+  const money = (v: unknown, what: string): number | null => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > 100_000_000) fail(400, `${what} must be a number, zero or more.`);
+    return Math.round(n * 100) / 100;
+  };
+  const freight = money(b.freight, "Freight"), duty = money(b.duty, "Duty"), fees = money(b.fees, "Fees");
+  if (!Array.isArray(b.lines) || b.lines.length > MAX_LINES) fail(400, "Send the cost lines.");
+  const own = new Set((await db.prepare("SELECT id FROM shipment_lines WHERE shipment_id = ?").bind(s.id).all<{ id: string }>()).results.map((r) => r.id));
+  const lines: CostLine[] = (b.lines as Record<string, unknown>[]).map((l) => ({ line_id: String(l?.line_id ?? ""), unit_cost: money(l?.unit_cost, "Cost each") }));
+  if (lines.some((l) => !own.has(l.line_id)) || new Set(lines.map((l) => l.line_id)).size !== lines.length) fail(400, "Those lines are not on this delivery.");
+  await db.prepare(
+    "INSERT INTO shipment_costs (shipment_id, freight, duty, fees, lines, updated_at, updated_by) VALUES (?,?,?,?,?,?,?) ON CONFLICT(shipment_id) DO UPDATE SET freight = excluded.freight, duty = excluded.duty, fees = excluded.fees, lines = excluded.lines, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+  ).bind(s.id, freight, duty, fees, JSON.stringify(lines), now(), u.id).run();
+  await audit(db, { userId: u.id, action: "shipment.costs", targetType: "shipment", targetId: s.id, detail: { lines: lines.length }, ip: c.get("ip") });
+  const { each, landed } = await loadCosts(db, s.id);
+  return c.json({ ok: true, lines: each.map((l) => ({ line_id: l.id, unit_cost: l.unit_cost, landed: landed[l.id] ?? null })) });
+});
+
+/** Write the landed cost each to the parts' "Cost each" in Inventory, for the lines that have a part number and a cost. */
+shipping.post("/:id/costs/apply", async (c) => {
+  const u = requirePerm(c, "inventory.edit");
+  requirePerm(c, "inventory.prices");
+  requirePerm(c, "shipping.view");
+  const db = c.env.DB;
+  const s = await loadShipment(db, c.req.param("id"));
+  if (s.direction !== "in") fail(400, "Landed cost is for a delivery coming in.");
+  const { row, each, landed } = await loadCosts(db, s.id);
+  if (!row) fail(400, "Save the costs first.");
+  const at = now();
+  // One cost per part: when a part is on two lines, the average over their quantities.
+  const byPart = new Map<string, { value: number; qty: number }>();
+  for (const l of each) {
+    const cost = landed[l.id];
+    const part = l.part_code?.replace(/\s+/g, "").toUpperCase();
+    if (!part || cost === null || cost === undefined) continue;
+    const p = byPart.get(part) ?? { value: 0, qty: 0 };
+    p.value += cost * l.qty; p.qty += l.qty;
+    byPart.set(part, p);
+  }
+  const stmts = [...byPart].map(([part, p]) => db.prepare("UPDATE stock_items SET unit_cost = ?, updated_at = ?, updated_by = ? WHERE part_code = ?").bind(Math.round((p.value / p.qty) * 100) / 100, at, u.id, part));
+  stmts.push(db.prepare("UPDATE shipment_costs SET applied_at = ? WHERE shipment_id = ?").bind(at, s.id));
+  const res = await db.batch(stmts);
+  const updated = res.slice(0, -1).reduce((a, r) => a + (r.meta.changes ?? 0), 0);
+  await audit(db, { userId: u.id, action: "shipment.costs_applied", targetType: "shipment", targetId: s.id, detail: { parts: updated }, ip: c.get("ip") });
+  return c.json({ ok: true, updated, notInStock: byPart.size - updated });
 });
 
 shipping.patch("/:id", async (c) => {
