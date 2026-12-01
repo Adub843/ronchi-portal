@@ -4,6 +4,7 @@
 // The shipping documents (packing slip, bill of lading) print in English, since they go to US carriers and customers.
 import { useMemo, useRef, useState } from "react";
 import { toCsv } from "../../../src/shared/csv";
+import { STATUS_LABELS as PO_STATUS } from "../../../src/shared/parts-orders";
 import { ACCEPT, fileProblem, fmtSize } from "../../../src/shared/files";
 import {
   CARRIERS, carrierName, freightClass, FREIGHT_LABEL, FREIGHT_OPTIONS, guessCarrier, KIND_LABEL, KINDS, MODE_LABEL, MODES, PACKAGE_LABEL, PACKAGE_TYPES,
@@ -51,6 +52,7 @@ export function Tracking({ links, compact }: { links: { number: string; url: str
 
 type Tile = { id: string; view?: string; status?: string; direction?: Direction; label: string };
 const TILES: Tile[] = [
+  { id: "waiting", label: "Orders waiting to ship" },
   { id: "to_pack", status: "to_pack", direction: "out", label: "To pack" },
   { id: "packed", status: "packed", direction: "out", label: "Packed, ready to go" },
   { id: "shipped", status: "shipped", direction: "out", label: "On the way to customers" },
@@ -70,6 +72,7 @@ export function Shipping({ me }: { me: Me }) {
   const params = new URLSearchParams({ view: tile?.view ?? view, ...(tile?.status ? { status: tile.status } : {}), ...((tile?.direction ?? direction) ? { direction: tile?.direction ?? direction } : {}), q: query });
   const { data, error } = useLoad(() => api(`/shipping?${params}`), [params.toString()]);
   const edit = can(me, "shipping.edit");
+  const waitingOn = tile?.id === "waiting";
 
   function exportCsv() {
     const head = ["Number", "Direction", "Kind", "Status", "Customer or supplier", "Machine", "Reference", "Carrier", "Tracking", "Pieces", "Planned", "Shipped or arrived", "Delivered or received", "Problem"];
@@ -94,7 +97,7 @@ export function Shipping({ me }: { me: Me }) {
           const n = data?.counts?.[x.id] ?? 0;
           const on = tile?.id === x.id;
           return (
-            <button key={x.id} type="button" className={`panel cp-tile${on ? " on" : ""}${(x.id === "problems" || x.id === "hold" || x.id === "arrived") && n ? " warn" : ""}`} aria-pressed={on} onClick={() => setTile(on ? null : x)}>
+            <button key={x.id} type="button" className={`panel cp-tile${on ? " on" : ""}${(x.id === "problems" || x.id === "hold" || x.id === "arrived" || x.id === "waiting") && n ? " warn" : ""}`} aria-pressed={on} onClick={() => setTile(on ? null : x)}>
               <span className="n">{data ? n : "–"}</span><span className="l">{t(x.label)}</span>
             </button>
           );
@@ -116,8 +119,36 @@ export function Shipping({ me }: { me: Me }) {
           <button className="btn" type="submit">{t("Search")}</button>
         </form>
       </div>
-      <ShipmentTable rows={data?.shipments ?? null} empty={query ? t("No shipments match.") : t("Nothing here. New shipments and expected deliveries show up here.")} />
+      {waitingOn ? <WaitingOrders edit={edit} /> : <ShipmentTable rows={data?.shipments ?? null} empty={query ? t("No shipments match.") : t("Nothing here. New shipments and expected deliveries show up here.")} />}
     </>
+  );
+}
+
+/** Confirmed orders with nothing shipped for them yet. The ones that can go now come first. */
+function WaitingOrders({ edit }: { edit: boolean }) {
+  const { data, error } = useLoad(() => api("/shipping/waiting"), []);
+  const rows: any[] | null = data?.orders ?? null;
+  return (
+    <div className="panel tbl">
+      <ErrorNote error={error} />
+      {rows && !rows.length && <Empty>{t("No orders are waiting. Confirmed parts orders and change-part orders show up here until a shipment is made for them.")}</Empty>}
+      {!!rows?.length && (
+        <table className="ships">
+          <thead><tr><th>{t("Order")}</th><th>{t("Customer")}</th><th>{t("Needed by")}</th><th>{t("Status")}</th><th></th></tr></thead>
+          <tbody>
+            {rows.map((o) => (
+              <tr key={`${o.type}:${o.id}`}>
+                <td><Link to={o.type === "cp_order" ? `/change-parts/${o.id}` : `/parts-orders/${o.id}`}>{o.label}</Link><div className="muted small1">{o.type === "cp_order" ? t("Change parts") : o.items === 1 ? t("Spare parts, 1 item to send") : t("Spare parts, {n} items to send", { n: o.items })}</div></td>
+                <td>{o.customer}{o.machine && <div className="muted small1">{o.machine}</div>}</td>
+                <td className="small1">{o.needed_by ? <>{fmtDate(o.needed_by)}{o.needed_by < today() && <div><span className="pill p-acc">{t("Late")}</span></div>}</> : <span className="muted">–</span>}</td>
+                <td>{o.ready ? <span className="pill p-ok">{t("Ready to ship")}</span> : <span className="pill p-info">{t("Not ready yet")}</span>}<div className="muted small1">{t(o.type === "cp_order" ? o.status : PO_STATUS[o.status as keyof typeof PO_STATUS] ?? o.status)}{o.priority === "machine_down" ? ` · ${t("Machine down")}` : o.priority === "urgent" ? ` · ${t("Urgent")}` : ""}</div></td>
+                <td>{edit && <button className="btn small" onClick={() => startShipment({ source: o.type, id: o.id })}>{t("Start shipment")}</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
 

@@ -261,3 +261,46 @@ describe("linking a shipment to an order", () => {
     expect((await sales.json("/api/shipping", { body })).status).toBe(200);
   });
 });
+
+describe("orders waiting to ship", () => {
+  it("lists confirmed parts orders and change-part orders with no shipment, ready ones first, and drops them once shipped", async () => {
+    const sales = await person("sales");
+    const ready = (await sales.json("/api/parts-orders", { body: { customer: "Waiting Ready Co", status: "ready", promised: "2026-12-05", lines: [{ part_code: "R-1", description: "Seal", qty: 3, unit_price: 99 }] } })).data;
+    const sourcing = (await sales.json("/api/parts-orders", { body: { customer: "Waiting Sourcing Co", status: "sourcing", lines: [{ part_code: "R-2", description: "Valve", qty: 1 }] } })).data;
+    const quoted = (await sales.json("/api/parts-orders", { body: { customer: "Waiting Quoted Co", status: "quoted", lines: [{ part_code: "R-3", description: "Nozzle", qty: 1 }] } })).data;
+    const cp = (await sales.json("/api/change-parts", { body: { customer: "Waiting CP Co", part: "Star wheels 250 ml", status: "Ready to ship" } })).data;
+    const before = await sales.json("/api/shipping/waiting");
+    expect(before.status).toBe(200);
+    const mine = (rows: any[]) => rows.filter((o) => o.customer.startsWith("Waiting "));
+    expect(mine(before.data.orders).map((o: any) => [o.customer, o.ready])).toEqual([["Waiting Ready Co", true], ["Waiting CP Co", true], ["Waiting Sourcing Co", false]]); // ready first, dated before undated
+    expect(mine(before.data.orders).some((o: any) => o.id === quoted.id)).toBe(false);
+    // No money anywhere in the answer.
+    expect(JSON.stringify(before.data)).not.toMatch(/price|cost|total|freight/i);
+    const n0 = (await sales.json("/api/shipping")).data.counts.waiting;
+    expect(n0).toBeGreaterThanOrEqual(2);
+
+    // Start the shipment from the row: everything still to send comes filled in. Once made, the order leaves the list.
+    const pre = await sales.json(`/api/shipping/prefill?source=parts_order&id=${ready.id}`);
+    expect(pre.data.lines).toHaveLength(1);
+    const made = await sales.json("/api/shipping", { body: { direction: "out", kind: "spare_parts", party: pre.data.party, source_type: "parts_order", source_id: ready.id, lines: pre.data.lines } });
+    expect(made.status).toBe(200);
+    expect((await sales.json("/api/shipping", { body: { direction: "out", kind: "change_parts", party: "Waiting CP Co", source_type: "cp_order", source_id: cp.id } })).status).toBe(200);
+    const after = mine((await sales.json("/api/shipping/waiting")).data.orders);
+    expect(after.map((o: any) => o.id)).toEqual([sourcing.id]);
+    expect((await sales.json("/api/shipping")).data.counts.waiting).toBe(n0 - 2);
+  });
+
+  it("shows each person only the kinds of order their role may see", async () => {
+    const sales = await person("sales");
+    await sales.json("/api/parts-orders", { body: { customer: "Waiting Wall Co", status: "ready", lines: [{ part_code: "R-9", description: "Gasket", qty: 1 }] } });
+    await sales.json("/api/change-parts", { body: { customer: "Waiting Wall CP", part: "Guides", status: "Ready to ship" } });
+    const tech = await person("tech"); // sees shipping, not parts orders or change-part orders
+    const t = await tech.json("/api/shipping/waiting");
+    expect(t.status).toBe(200);
+    expect(t.data.orders).toEqual([]);
+    expect((await tech.json("/api/shipping")).data.counts.waiting).toBe(0);
+    const meagan = await person("scheduling"); // parts orders yes, change-part orders no
+    const kinds = new Set((await meagan.json("/api/shipping/waiting")).data.orders.map((o: any) => o.type));
+    expect([...kinds]).toEqual(["parts_order"]);
+  });
+});
