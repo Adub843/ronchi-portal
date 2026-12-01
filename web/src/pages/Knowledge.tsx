@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { Empty, ErrorNote, Link, toast, useLoad, Tip } from "../components/ui";
 import { navigate } from "../router";
 import { SoftwareManage, SoftwareShelf } from "./Software";
+import { AlarmHelp } from "./Alarms";
 
 const KINDS: Record<string, string> = {
   opl: "One Point Lesson", howto: "How-to", known_issue: "Known issue", quick_note: "Quick note",
@@ -28,10 +29,13 @@ export function KnowledgeBase({ me }: { me: Me }) {
   const [showFilters, setShowFilters] = useState(false);
   // Articles come first. Software and setup files sit behind their own tab.
   const software = can(me, "software.view");
-  const [tab, setTabState] = useState<"articles" | "software">(() => {
-    try { return software && sessionStorage.getItem("kb.tab") === "software" ? "software" : "articles"; } catch { return "articles"; }
+  const [tab, setTabState] = useState<"articles" | "alarms" | "software">(() => {
+    try {
+      const was = sessionStorage.getItem("kb.tab");
+      return was === "alarms" ? "alarms" : software && was === "software" ? "software" : "articles";
+    } catch { return "articles"; }
   });
-  function setTab(next: "articles" | "software") {
+  function setTab(next: "articles" | "alarms" | "software") {
     setTabState(next);
     try { sessionStorage.setItem("kb.tab", next); } catch { /* private window */ }
   }
@@ -89,14 +93,13 @@ export function KnowledgeBase({ me }: { me: Me }) {
         )}
       </div>
 
-      {software && (
-        <div className="seg kb-tabs" role="tablist" aria-label={t("Knowledge base")}>
-          <button type="button" role="tab" aria-selected={tab === "articles"} className={tab === "articles" ? "on" : ""} onClick={() => setTab("articles")}>{t("Articles")}</button>
-          <button type="button" role="tab" aria-selected={tab === "software"} className={tab === "software" ? "on" : ""} onClick={() => setTab("software")}>{t("Software and setup files")}</button>
-        </div>
-      )}
+      <div className="seg kb-tabs" role="tablist" aria-label={t("Knowledge base")}>
+        <button type="button" role="tab" aria-selected={tab === "articles"} className={tab === "articles" ? "on" : ""} onClick={() => setTab("articles")}>{t("Articles")}</button>
+        <button type="button" role="tab" aria-selected={tab === "alarms"} className={tab === "alarms" ? "on" : ""} onClick={() => setTab("alarms")}>{t("Alarms")}</button>
+        {software && <button type="button" role="tab" aria-selected={tab === "software"} className={tab === "software" ? "on" : ""} onClick={() => setTab("software")}>{t("Software and setup files")}</button>}
+      </div>
 
-      {tab === "software" ? <SoftwareShelf me={me} /> : (
+      {tab === "software" ? <SoftwareShelf me={me} /> : tab === "alarms" ? <AlarmHelp /> : (
       <>
       <ErrorNote error={error} />
       {data?.machine && (

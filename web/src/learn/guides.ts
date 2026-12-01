@@ -377,6 +377,17 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
+    id: "alarm-help", area: "kb", needs: ["kb.view"],
+    title: T("Look up an alarm", "Buscar una alarma", "Cercare un allarme"),
+    summary: T("Find what an alarm number means, what causes it and how to fix it, straight from the machine's manual.", "Vea qué significa un número de alarma, qué la causa y cómo resolverla, directamente del manual de la máquina.", "Scopri cosa significa un numero di allarme, cosa lo causa e come risolverlo, direttamente dal manuale della macchina."),
+    steps: [
+      T("Open Knowledge base and press the Alarms tab.", "Abra Base de conocimientos y pulse la pestaña Alarmas.", "Apri Base di conoscenza e premi la scheda Allarmi."),
+      T("Type the alarm number from the machine's screen, or a few words of the message. Add the machine number to see that machine's own alarm.", "Escriba el número de alarma que muestra la pantalla de la máquina, o unas palabras del mensaje. Añada el número de máquina para ver la alarma de esa máquina.", "Scrivi il numero di allarme che appare sullo schermo della macchina, o alcune parole del messaggio. Aggiungi il numero macchina per vedere l'allarme di quella macchina."),
+      T("Press Cause and fix to read what it means, what the machine does, the possible causes and what to do.", "Pulse Causa y solución para leer qué significa, qué hace la máquina, las causas posibles y qué hacer.", "Premi Causa e rimedio per leggere cosa significa, cosa fa la macchina, le possibili cause e cosa fare."),
+      T("A machine's own page also has an Alarm help block when its manual has an alarm list.", "La página de cada máquina también tiene un bloque Ayuda con alarmas cuando su manual incluye una lista de alarmas.", "Anche la pagina di ogni macchina ha un riquadro Aiuto allarmi quando il suo manuale contiene una lista allarmi."),
+    ],
+  },
+  {
     id: "quick-note", area: "kb", needs: ["kb.view", "kb.write"],
     title: T("Add a quick note from the field", "Agregar una nota rápida desde campo", "Aggiungere una nota rapida dal campo"),
     summary: T("A short Issue and Fix, so the next field service engineer who hits it finds the answer.", "Un Problema y una Solución breves, para que el próximo ingeniero de servicio de campo que lo encuentre tenga la respuesta.", "Un breve Problema e Soluzione, perché il prossimo ingegnere di assistenza sul campo che lo incontra trovi la risposta."),
