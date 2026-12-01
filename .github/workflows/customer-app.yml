@@ -31,7 +31,7 @@ jobs:
           # Code signing. Without these secrets the installer is built unsigned.
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: RonchiPortal-setup
           path: customer-app/dist/*.exe
