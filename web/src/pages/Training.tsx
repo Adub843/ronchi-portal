@@ -1,5 +1,5 @@
 // Training from the machine manuals (Aaron, 2026-11-29, approved 2026-11-30): for one machine, an
-// operator course and a maintenance course made of that machine's how-tos, a check drawn from its
+// operator course (the basics) and a technician course (the rest) made of that machine's how-tos, a check drawn from its
 // alarm help, and a sign-off sheet to print. A tab in the Knowledge base.
 import { useState } from "react";
 import { api, can, type Me } from "../api";
@@ -15,7 +15,7 @@ interface Course {
   modules: { key: string; title: string; lessons: Lesson[] }[];
   check: { available: boolean; attempts: number; score: number | null; total: number | null; passedAt: string | null };
 }
-const TRACK_NAME: Record<Track, string> = { operator: "Operator course", maintenance: "Maintenance course" };
+const TRACK_NAME: Record<Track, string> = { operator: "Operator course", maintenance: "Technician course" };
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : "");
 
 function Bar({ k }: { k: Course }) {
@@ -191,7 +191,7 @@ function Card({ machine, track, onOpen }: { machine: string; track: Track; onOpe
   return (
     <div className="panel tr-card">
       <h3>{t(TRACK_NAME[track])}</h3>
-      <p className="muted">{track === "operator" ? t("Safety devices, starting and stopping, format change, cleaning.") : t("Safety devices, maintenance, part replacement, format change.")}</p>
+      <p className="muted">{track === "operator" ? t("The basics: operating the machine and changing the format.") : t("Everything else: safety devices, cleaning, maintenance and part replacement, installation, and a check on the alarms.")}</p>
       <ErrorNote error={error} />
       {k && <p>{t("{m} modules, {l} lessons", { m: k.modules.length, l: k.lessons })}</p>}
       {k && <Bar k={k} />}

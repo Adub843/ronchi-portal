@@ -588,7 +588,7 @@ catalog.delete("/notes/:id", async (c) => {
 // ---------- Publish to the customer parts site ----------
 
 /** Every customer name and site in the registry, so none of them can ride along in a title or part name. */
-async function privateTerms(db: Db) {
+export async function privateTerms(db: Db) {
   const { results } = await db.prepare("SELECT customer, site FROM machines").all<{ customer: string | null; site: string | null }>();
   return {
     customers: [...new Set(results.map((r) => r.customer).filter((v): v is string => !!v))],

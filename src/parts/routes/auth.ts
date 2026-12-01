@@ -95,7 +95,7 @@ export const auth = new Hono<PartsApp>();
 
 auth.get("/me", (c) => {
   const u = c.get("user");
-  return c.json({ user: u ? { id: u.id, name: u.name, email: u.email, username: u.username, hasPassword: u.hasPassword, role: u.role, company: u.companyName } : null });
+  return c.json({ user: u ? { id: u.id, name: u.name, email: u.email, username: u.username, hasPassword: u.hasPassword, modules: u.modules, role: u.role, company: u.companyName } : null });
 });
 
 auth.post("/invite/check", async (c) => {

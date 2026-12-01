@@ -20,6 +20,7 @@ import { loadSession } from "./lib/session";
 import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
 import { catalog } from "./routes/catalog";
+import { learn } from "./routes/learn";
 import { shop } from "./routes/shop";
 
 const HEADERS = securityHeaders({ csp: PARTS_CSP });
@@ -32,7 +33,7 @@ app.use("*", async (c, next) => {
   c.set("user", null);
   await next();
   const own = c.res.headers.get("Content-Security-Policy");
-  const fileRoute = /^\/api\/sheets\/[^/]+\/(drawing|model)$/.test(c.req.path);
+  const fileRoute = /^\/api\/(sheets\/[^/]+\/(drawing|model)|training\/page\/[^/]+\/\d+)$/.test(c.req.path);
   c.res = withHeaders(c.res, HEADERS);
   if (fileRoute && own) c.res.headers.set("Content-Security-Policy", own);
 });
@@ -55,6 +56,7 @@ app.use("/api/*", async (c, next) => {
 app.route("/api/auth", auth);
 app.route("/api", catalog);
 app.route("/api", shop);
+app.route("/api", learn);
 app.all("/api/*", () => fail(404, "Not found."));
 
 app.get("/robots.txt", (c) => c.text("User-agent: *\nDisallow: /\n"));

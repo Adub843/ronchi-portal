@@ -2,6 +2,7 @@
 // Each customer company sees only the machines listed here. People sign up with a one-time link
 // that staff send them (by email or text), choose their own password there, and then sign in with
 // their username and that password. Nobody at Ronchi sees or sets a customer's password.
+import { CompanyContent, CompanyModules } from "./CustomerContent";
 import { MakePartsOrder } from "./PartsOrders";
 import { StaffQuoteInbox } from "./PartsQuote";
 import { useState } from "react";
@@ -41,13 +42,13 @@ export function Customers({ me }: { me: Me }) {
       <ErrorNote error={error} />
       {data && !data.companies.length && <Empty>{t("No customer companies yet.")}</Empty>}
       {data?.companies.map((co: any) => (
-        <Company key={co.id} co={co} open={open === co.id} onToggle={() => setOpen(open === co.id ? null : co.id)} invite={can(me, "customers.invite")} onChange={reload} />
+        <Company key={co.id} co={co} me={me} open={open === co.id} onToggle={() => setOpen(open === co.id ? null : co.id)} invite={can(me, "customers.invite")} onChange={reload} />
       ))}
     </>
   );
 }
 
-function Company({ co, open, invite, onToggle, onChange }: { co: any; open: boolean; invite: boolean; onToggle: () => void; onChange: () => void }) {
+function Company({ co, me, open, invite, onToggle, onChange }: { co: any; me: Me; open: boolean; invite: boolean; onToggle: () => void; onChange: () => void }) {
   const [serials, setSerials] = useState<string>(() => co.machines.map((m: any) => m.serial).join(", "));
   const [inv, setInv] = useState({ name: "", email: "", username: "", role: "standard" });
   const [linkUser, setLinkUser] = useState<string | null>(null);
@@ -88,6 +89,9 @@ function Company({ co, open, invite, onToggle, onChange }: { co: any; open: bool
           {co.machines.some((m: any) => !m.published_at) && (
             <p className="note-inline">{t("These machines have no published catalog yet. The customer still sees them, with a note that the catalog is being prepared: {list}", { list: co.machines.filter((m: any) => !m.published_at).map((m: any) => m.serial).join(", ") })}</p>
           )}
+
+          <CompanyModules co={co} onChange={onChange} />
+          <CompanyContent co={co} me={me} />
 
           <h3>{t("People")}</h3>
           <div className="tbl">

@@ -26,6 +26,8 @@ export interface Customer {
   role: CustomerRole;
   username: string | null;
   hasPassword: boolean;
+  /** What Ronchi America switched on for this person's company, beside the parts catalog. */
+  modules: { alarms: boolean; training: boolean };
   sessionHash: string;
 }
 
