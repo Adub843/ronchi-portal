@@ -112,75 +112,6 @@ function Sheet({ machine, track, user, onClose }: { machine: string; track: Trac
   );
 }
 
-/**
- * Training checklist sheet (Aaron, 2026-12-01): a stand-alone document for training a customer's
- * people on site. It lists this machine's functions from its own manual with an empty box per
- * person. Nothing is ticked or kept in the portal: the field service engineer prints it or saves
- * it as a PDF, fills it in on site and attaches it to the service report.
- */
-const SHEET_PEOPLE = 6;
-function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => void }) {
-  const op = useLoad(() => api(`/training/sheet?machine=${encodeURIComponent(machine)}&track=operator`), [machine]);
-  const te = useLoad(() => api(`/training/sheet?machine=${encodeURIComponent(machine)}&track=maintenance`), [machine]);
-  const [show, setShow] = useState<Record<Track, boolean>>({ operator: true, maintenance: true });
-  const courses = ([op.data, te.data] as (Course | null)[]).filter((k): k is Course => !!k && show[k.track] && k.modules.length > 0);
-  const model = (op.data as Course | null)?.model ?? (te.data as Course | null)?.model ?? null;
-  const cols = Array.from({ length: SHEET_PEOPLE }, (_, i) => i + 1);
-  return (
-    <div className="printdoc">
-      <div className="row noprint" style={{ marginBottom: 12, flexWrap: "wrap" }}>
-        <button className="btn primary" onClick={() => window.print()}>{t("Print or save as PDF")}</button>
-        <button className="btn" onClick={onClose}>{t("Close")}</button>
-        <label><input type="checkbox" checked={show.operator} onChange={(e) => setShow({ ...show, operator: e.target.checked })} /> {t("Operator training")}</label>
-        <label><input type="checkbox" checked={show.maintenance} onChange={(e) => setShow({ ...show, maintenance: e.target.checked })} /> {t("Technician training")}</label>
-      </div>
-      <p className="muted noprint">{t("This sheet is a document on its own. Nothing is ticked or saved in the portal. Print it or save it as a PDF, fill it in on site and attach it to the service report.")}</p>
-      <ErrorNote error={op.error ?? te.error} />
-      {(op.data || te.data) && (
-        <div className="paper tr-sheet">
-          <div className="row" style={{ alignItems: "flex-start" }}>
-            <img src={logoUrl} alt="Ronchi" style={{ height: 40 }} />
-            <span className="spacer" />
-            <div style={{ textAlign: "right" }}>
-              <h1 style={{ margin: 0 }}>{t("Training checklist")}</h1>
-              <div>{t("Machine")} <span className="mono">{machine}</span>{model ? ` · ${model}` : ""}</div>
-            </div>
-          </div>
-          <div className="tr-sheet-fields">
-            <div>{t("Customer")}</div><div>{t("Job number")}</div><div>{t("Date")}</div><div>{t("Trained by (field service engineer)")}</div>
-          </div>
-          <p className="tr-sheet-how">{t("Write each person's name at the top of a column. Tick the box when the person was trained on the line.")}</p>
-          {!courses.length && <p>{t("This machine's manual has no lessons for this course.")}</p>}
-          {courses.map((k) => (
-            <table key={k.track} className="tr-sheet-grid">
-              <thead>
-                <tr><th className="tr-sheet-line">{t(k.track === "operator" ? "Operator training" : "Technician training")}</th>{cols.map((n) => <th key={n} className="tr-sheet-name"><span>{n}</span></th>)}</tr>
-              </thead>
-              <tbody>
-                {k.modules.map((m) => [
-                  <tr key={m.key} className="tr-sheet-group"><td colSpan={SHEET_PEOPLE + 1}>{t(m.title)}</td></tr>,
-                  ...m.lessons.map((l) => <tr key={l.id}><td>{l.title}</td>{cols.map((n) => <td key={n} className="tr-sheet-box"><i /></td>)}</tr>),
-                ])}
-                {[1, 2, 3].map((n) => <tr key={`w${n}`}><td className="tr-sheet-write">{n === 1 ? t("Other (write in)") : " "}</td>{cols.map((c) => <td key={c} className="tr-sheet-box"><i /></td>)}</tr>)}
-              </tbody>
-            </table>
-          ))}
-          <table className="tr-sheet-people">
-            <thead><tr><th style={{ width: 28 }} /><th>{t("Name")}</th><th>{t("Signature")}</th></tr></thead>
-            <tbody>{cols.map((n) => <tr key={n}><td>{n}</td><td /><td /></tr>)}</tbody>
-          </table>
-          <div className="row sign">
-            <div style={{ flex: 1 }}>{t("Field service engineer signature")}</div>
-            <div style={{ flex: 1 }}>{t("Customer supervisor name and signature")}</div>
-            <div style={{ flex: "0 0 140px" }}>{t("Date")}</div>
-          </div>
-          <p className="tr-sheet-foot">{t("The lines come from this machine's own manual. More than {n} people: use a second copy.", { n: SHEET_PEOPLE })}</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function CourseView({ me, machine, track, onBack }: { me: Me | null; machine: string; track: Track; onBack: () => void }) {
   const { data, error, reload } = useLoad(() => api(`/training/course?machine=${encodeURIComponent(machine)}&track=${track}`), [machine, track]);
   const trainer = can(me, "kb.publish");
@@ -274,11 +205,9 @@ export function TrainingTab({ me }: { me: Me | null }) {
   const [asked, setAsked] = useState("");
   const [machine, setMachineState] = useState<string>(() => { try { return sessionStorage.getItem("tr.machine") ?? ""; } catch { return ""; } });
   const [track, setTrack] = useState<Track | null>(null);
-  const [checklist, setChecklist] = useState(false);
   const list = useLoad(() => api(`/training/machines?q=${encodeURIComponent(asked)}`), [asked]);
   const machines: { serial: string; howtos: number; model: string | null; customer: string | null }[] = list.data?.machines ?? [];
   function setMachine(s: string) { setMachineState(s); setTrack(null); try { sessionStorage.setItem("tr.machine", s); } catch { /* private window */ } }
-  if (machine && checklist) return <ChecklistSheet machine={machine} onClose={() => setChecklist(false)} />;
   if (machine && track) return <CourseView me={me} machine={machine} track={track} onBack={() => setTrack(null)} />;
   return (
     <section className="tr">
@@ -292,11 +221,6 @@ export function TrainingTab({ me }: { me: Me | null }) {
           <div className="tr-cards">
             <Card machine={machine} track="operator" onOpen={() => setTrack("operator")} />
             <Card machine={machine} track="maintenance" onOpen={() => setTrack("maintenance")} />
-            <div className="panel tr-card">
-              <h3>{t("Training checklist sheet")}</h3>
-              <p className="muted">{t("For training the customer's people on site. A sheet of this machine's functions from its manual, with a box to tick for each person. Print it or save it as a PDF and attach it to the service report.")}</p>
-              <button type="button" className="btn primary" onClick={() => setChecklist(true)}>{t("Open the sheet")}</button>
-            </div>
           </div>
           <p className="muted">{t("Courses are built from this machine's own manual. Each lesson is the manual's pages for one procedure. Staff only for now; nothing here is shown to customers.")}</p>
         </>
