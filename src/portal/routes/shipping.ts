@@ -18,7 +18,7 @@ import { randomId } from "../../shared/crypto";
 import { cleanName, fileInfo, fileProblem, MAX_FILES_PER_MESSAGE, MAX_MESSAGE_BYTES } from "../../shared/files";
 import {
   cleanPackages, DONE_STATUSES, firstStatus, FREIGHT_OPTIONS, isCarrier, isDirection, isKindFor, isMode, isProblem, isSource, isStatusFor,
-  MAX_LINES, nextNumber, packageTotals, receiveStatus, SHIP_MAX, SHIP_TEXT_FIELDS, trackingLinks, type Direction, type Package, type Source,
+  MAX_LINES, nextNumber, nextRma, isReturnOutcome, isSampleEnd, packageTotals, receiveStatus, SHIP_MAX, SHIP_TEXT_FIELDS, trackingLinks, type Direction, type Package, type Source,
 } from "../../shared/shipping";
 import type { AppEnv, SessionUser } from "../env";
 import { partsOrdersOnShipment, syncPartsOrdersForShipment } from "./parts-orders";
@@ -42,9 +42,9 @@ const LABELS: Record<string, string> = {
   party: "Customer or supplier", machine: "Machine", reference: "Reference", address: "Address", origin: "Ship from",
   contact_name: "Contact name", contact_phone: "Contact phone", contact_email: "Contact email", carrier_other: "Carrier name",
   service: "Service", tracking: "Tracking numbers", vessel: "Vessel or flight", container: "Container", broker: "Customs broker", bol_number: "Bill of lading number", freight_class: "Freight class",
-  problem_note: "Problem note", notes: "Notes",
+  problem_note: "Problem note", notes: "Notes", return_reason: "Reason for the return", return_of: "Original shipment number", sample_location: "Where the samples are kept",
 };
-const MULTI_LINE = new Set(["address", "origin", "tracking", "problem_note", "notes"]);
+const MULTI_LINE = new Set(["address", "origin", "tracking", "problem_note", "notes", "return_reason"]);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const today = () => now().slice(0, 10);
 const marks = (n: number) => Array.from({ length: n }, () => "?").join(",");
@@ -89,7 +89,16 @@ function clean(b: Record<string, unknown>, direction: Direction) {
     if (b.carrier !== null && b.carrier !== "" && !isCarrier(b.carrier)) fail(400, "Pick the carrier from the list.");
     f.carrier = (b.carrier as string) || null;
   }
-  for (const k of ["planned_date", "shipped_date", "done_date"] as const) {
+  if (b.return_outcome !== undefined) {
+    if (b.return_outcome !== null && b.return_outcome !== "" && !isReturnOutcome(b.return_outcome)) fail(400, "Pick what was decided from the list.");
+    f.return_outcome = (b.return_outcome as string) || null;
+  }
+  if (b.sample_done !== undefined) {
+    if (b.sample_done !== null && b.sample_done !== "" && !isSampleEnd(b.sample_done)) fail(400, "Pick returned or disposed of.");
+    f.sample_done = (b.sample_done as string) || null;
+  }
+  if ("return_of" in f && f.return_of) f.return_of = String(f.return_of).toUpperCase();
+  for (const k of ["planned_date", "shipped_date", "done_date", "sample_due"] as const) {
     if (b[k] === undefined) continue;
     if (b[k] !== null && b[k] !== "" && (typeof b[k] !== "string" || !DAY.test(b[k] as string))) fail(400, "Use the date picker for dates.");
     f[k] = (b[k] as string) || null;
@@ -244,13 +253,14 @@ shipping.get("/", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 100);
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, (m) => "\\" + m)}%`;
-    const cols = ["s.number", "s.party", "s.machine", "s.reference", "s.tracking", "s.bol_number", "s.address"];
+    const cols = ["s.number", "s.party", "s.machine", "s.reference", "s.tracking", "s.bol_number", "s.address", "s.rma_number"];
     where.push(`(${cols.map((col) => `${col} LIKE ? ESCAPE '\\'`).join(" OR ")} OR s.id IN (SELECT shipment_id FROM shipment_lines WHERE part_code LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\'))`);
     args.push(...cols.map(() => like), like, like);
   }
   const { results } = await c.env.DB.prepare(
     `SELECT s.id, s.number, s.direction, s.kind, s.status, s.party, s.machine, s.reference, s.carrier, s.carrier_other, s.tracking,
             s.packages, s.planned_date, s.shipped_date, s.done_date, s.problem, s.source_type, s.source_id, s.updated_at,
+            s.rma_number, s.return_outcome, s.sample_due, s.sample_done,
             (SELECT COUNT(*) FROM shipment_lines l WHERE l.shipment_id = s.id) AS lines,
             (SELECT COUNT(*) FROM shipment_files f WHERE f.shipment_id = s.id AND f.deleted_at IS NULL) AS files,
             m.id AS machine_id
@@ -280,6 +290,21 @@ shipping.get("/", async (c) => {
     counts,
   });
 });
+
+/** Give a customer return its RMA number, once. Two saves at the same moment: the second takes the next one. */
+async function giveRma(db: D1Database, id: string): Promise<void> {
+  const year = Number(now().slice(0, 4));
+  const prefix = `RMA-${year}-`;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const top = await db.prepare("SELECT rma_number FROM shipments WHERE rma_number >= ? AND rma_number < ? ORDER BY length(rma_number) DESC, rma_number DESC LIMIT 1").bind(prefix, prefix + "~").first<{ rma_number: string }>();
+    try {
+      await db.prepare("UPDATE shipments SET rma_number = ? WHERE id = ? AND rma_number IS NULL AND direction = 'in' AND kind = 'return'").bind(nextRma(year, top?.rma_number ?? null), id).run();
+      return;
+    } catch (e) {
+      if (!isDuplicate(e) || attempt === 4) throw e;
+    }
+  }
+}
 
 /**
  * Orders waiting to ship: confirmed spare parts orders with something still to send, and change-part
@@ -438,9 +463,12 @@ shipping.get("/:id", async (c) => {
     const src = allowed ? await loadSource(db, s.source_type, s.source_id) : null;
     source = { type: s.source_type, id: s.source_id, label: src ? sourceLabel(s.source_type, src) : null, open: !!src };
   }
+  // A return names the shipment it went out on: link it when that number exists.
+  const returnOf = s.return_of ? await db.prepare("SELECT id, number FROM shipments WHERE number = ? AND removed_at IS NULL").bind(s.return_of).first<{ id: string; number: string }>() : null;
   const shipment = toShipment(s);
   return c.json({
     shipment,
+    returnOf,
     lines: lines.results,
     files: files.results,
     totals: packageTotals(shipment.packages),
@@ -494,6 +522,7 @@ shipping.post("/", async (c) => {
       if (!isDuplicate(e) || attempt === 4) throw e;
     }
   }
+  if (direction === "in" && f.kind === "return") await giveRma(db, id);
   await audit(db, { userId: u.id, action: "shipment.create", targetType: "shipment", targetId: id, detail: { number, direction, ...f, lines: lines.length }, ip: c.get("ip") });
   if (direction === "out" && (f.status === "shipped" || f.status === "delivered")) await tellChangePartOrder(c, await loadShipment(db, id), u, "shipped");
   await syncPartsOrdersForShipment(db, id, u.id, c.get("ip"));
@@ -563,6 +592,7 @@ shipping.patch("/:id", async (c) => {
     ...stmts,
   ]);
   if (!r?.meta.changes) fail(409, STALE);
+  if (before.direction === "in" && "kind" in diff && f.kind === "return" && !before.rma_number) await giveRma(db, id);
   await audit(db, { userId: u.id, action: "shipment.update", targetType: "shipment", targetId: id, detail: { changes: diff }, ip: c.get("ip") });
   const after = await loadShipment(db, id);
   if (diff.status && after.direction === "out" && (after.status === "shipped" || after.status === "delivered")) await tellChangePartOrder(c, after, u, "shipped");

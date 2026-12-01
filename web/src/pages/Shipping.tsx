@@ -8,7 +8,7 @@ import { STATUS_LABELS as PO_STATUS } from "../../../src/shared/parts-orders";
 import { ACCEPT, fileProblem, fmtSize } from "../../../src/shared/files";
 import {
   CARRIERS, carrierName, freightClass, FREIGHT_LABEL, FREIGHT_OPTIONS, guessCarrier, KIND_LABEL, KINDS, MODE_LABEL, MODES, PACKAGE_LABEL, PACKAGE_TYPES,
-  packageTotals, PROBLEM_LABEL, PROBLEMS, STATUS_LABEL, statusesFor, type Direction, type Package, type Status,
+  packageTotals, PROBLEM_LABEL, PROBLEMS, RETURN_OUTCOME_LABEL, RETURN_OUTCOMES, SAMPLE_END_LABEL, STATUS_LABEL, statusesFor, type Direction, type Package, type Status,
 } from "../../../src/shared/shipping";
 import { api, apiForm, can, fmtDate, fmtTime, type Me } from "../api";
 import logoUrl from "../assets/ronchi-logo.png";
@@ -162,11 +162,11 @@ export function ShipmentTable({ rows, empty }: { rows: any[] | null; empty: stri
           <tbody>
             {rows.map((s) => (
               <tr key={s.id}>
-                <td className="mono"><Link to={`/shipping/${s.id}`}>{s.number}</Link><div className="muted small1">{s.direction === "out" ? "↑ " : "↓ "}{t(KIND_LABEL[s.kind] ?? s.kind)}</div></td>
+                <td className="mono"><Link to={`/shipping/${s.id}`}>{s.number}</Link><div className="muted small1">{s.direction === "out" ? "↑ " : "↓ "}{t(KIND_LABEL[s.kind] ?? s.kind)}{s.rma_number ? ` · ${s.rma_number}` : ""}</div></td>
                 <td>{s.party}{(s.machine || s.reference) && <div className="muted small1">{[s.machine, s.reference].filter(Boolean).join(" · ")}</div>}</td>
                 <td>{s.carrier ? <div className="small1">{s.carrier === "other" ? s.carrier_other ?? t("Other") : t(carrierName(s.carrier))}</div> : null}<Tracking links={s.trackingLinks ?? []} compact /></td>
                 <td className="small1">{s.done_date ? fmtDate(s.done_date) : s.shipped_date ? fmtDate(s.shipped_date) : s.planned_date ? <>{fmtDate(s.planned_date)}{s.planned_date < today() && <div className="muted">{t("Planned")}</div>}</> : <span className="muted">–</span>}</td>
-                <td><ShipStatus status={s.status} />{s.problem && <div><span className="pill p-acc">{t(PROBLEM_LABEL[s.problem as keyof typeof PROBLEM_LABEL] ?? s.problem)}</span></div>}{s.pieces > 0 && <div className="muted small1">{pieces(s.pieces)}</div>}</td>
+                <td><ShipStatus status={s.status} />{s.problem && <div><span className="pill p-acc">{t(PROBLEM_LABEL[s.problem as keyof typeof PROBLEM_LABEL] ?? s.problem)}</span></div>}{s.kind === "samples" && !s.sample_done && s.sample_due && s.sample_due <= today() && <div><span className="pill p-acc">{t("Samples due")}</span></div>}{s.rma_number && s.return_outcome && <div className="muted small1">{t(RETURN_OUTCOME_LABEL[s.return_outcome as keyof typeof RETURN_OUTCOME_LABEL])}</div>}{s.pieces > 0 && <div className="muted small1">{pieces(s.pieces)}</div>}</td>
               </tr>
             ))}
           </tbody>
@@ -298,6 +298,25 @@ export function ShipmentPage({ id, me }: { id: string; me: Me }) {
           )}
           <Dates s={s} />
         </div>
+        {!out && s.kind === "return" && (
+          <div className="panel stack">
+            <h2 style={{ margin: 0 }}>{t("Customer return")}</h2>
+            <span>{t("RMA number")}: <strong className="mono">{s.rma_number ?? "–"}</strong></span>
+            {s.return_of && <span>{t("Went out on")}: {data.returnOf ? <Link to={`/shipping/${data.returnOf.id}`}>{data.returnOf.number}</Link> : <span className="mono">{s.return_of}</span>}</span>}
+            {s.return_reason && <span style={{ whiteSpace: "pre-wrap" }}>{s.return_reason}</span>}
+            <span>{t("After inspection")}: {s.return_outcome ? <span className="pill p-info">{t(RETURN_OUTCOME_LABEL[s.return_outcome as keyof typeof RETURN_OUTCOME_LABEL])}</span> : <span className="muted">{t("Not decided yet")}</span>}</span>
+            {edit && <div className="row">{RETURN_OUTCOMES.filter((o) => o !== s.return_outcome).map((o) => <button key={o} type="button" className="btn small" onClick={() => step(s.status, { return_outcome: o })}>{t(RETURN_OUTCOME_LABEL[o])}</button>)}</div>}
+          </div>
+        )}
+        {!out && s.kind === "samples" && (
+          <div className="panel stack">
+            <h2 style={{ margin: 0 }}>{t("Customer samples")}</h2>
+            <span>{t("Kept at")}: {s.sample_location ?? <span className="muted">{t("Not written down yet")}</span>}</span>
+            <span>{t("Return or dispose of by")}: {s.sample_due ? fmtDate(s.sample_due) : <span className="muted">–</span>} {!s.sample_done && s.sample_due && s.sample_due <= today() && <span className="pill p-acc">{t("Samples due")}</span>}</span>
+            {s.sample_done ? <span className="pill p-ok">{t(SAMPLE_END_LABEL[s.sample_done as keyof typeof SAMPLE_END_LABEL])}</span>
+              : edit && <div className="row"><button type="button" className="btn small" onClick={() => step(s.status, { sample_done: "returned" })}>{t("Mark returned to customer")}</button><button type="button" className="btn small" onClick={() => step(s.status, { sample_done: "disposed" })}>{t("Mark disposed of")}</button></div>}
+          </div>
+        )}
         <div className="panel stack">
           <h2 style={{ margin: 0 }}>{t("Packages")}</h2>
           {s.packages.length ? (
@@ -655,6 +674,7 @@ export function ShipmentForm({ shipment, start, forWhat, onDone }: { shipment: a
     contact_name: init.contact_name ?? "", contact_phone: init.contact_phone ?? "", contact_email: init.contact_email ?? "",
     carrier: init.carrier ?? "", carrier_other: init.carrier_other ?? "", service: init.service ?? "", tracking: init.tracking ?? "", bol_number: init.bol_number ?? "",
     freight_class: init.freight_class ?? "", freight_options: init.freight_options ?? [], planned_date: init.planned_date ?? "",
+    return_reason: init.return_reason ?? "", return_of: init.return_of ?? "", sample_location: init.sample_location ?? "", sample_due: init.sample_due ?? "",
     mode: init.mode ?? "", vessel: init.vessel ?? "", container: init.container ?? "", broker: init.broker ?? "", notes: init.notes ?? "",
     packages: (init.packages ?? []).map((p: any) => ({ ...p, weight: p.weight ?? "", length: p.length ?? "", width: p.width ?? "", height: p.height ?? "" })),
     lines: (init.lines ?? []).map((l: any) => ({ ...EMPTY_LINE, ...l, part_code: l.part_code ?? "", qty: String(l.qty) })),
@@ -757,6 +777,21 @@ export function ShipmentForm({ shipment, start, forWhat, onDone }: { shipment: a
             </>
           )}
         </div>
+        {!out && f.kind === "return" && (
+          <div className="panel grid g2">
+            <h2 style={{ gridColumn: "1 / -1", margin: 0 }}>{t("Customer return")}</h2>
+            <p className="muted" style={{ gridColumn: "1 / -1", margin: 0 }}>{t("The RMA number is given when you save.")}</p>
+            {text("return_of", t("Shipment it went out on"), { mono: true, placeholder: "SH-2026-0042" })}
+            {text("return_reason", t("Why it is coming back"), { wide: true, rows: 2 })}
+          </div>
+        )}
+        {!out && f.kind === "samples" && (
+          <div className="panel grid g2">
+            <h2 style={{ gridColumn: "1 / -1", margin: 0 }}>{t("Customer samples")}</h2>
+            {text("sample_location", t("Where the bottles and caps are kept"), { placeholder: t("Rack, shelf or room") })}
+            {text("sample_due", t("Return or dispose of by"), { type: "date" })}
+          </div>
+        )}
         <div className="panel stack">
           <h2 style={{ margin: 0 }}>{t("Packages")}</h2>
           {f.packages.map((p: any, i: number) => (
