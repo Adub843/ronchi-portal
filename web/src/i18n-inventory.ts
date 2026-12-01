@@ -16,6 +16,9 @@ export const INVENTORY_DYNAMIC = [
 ];
 
 const PAIRS: [string, string, string][] = [
+  ["Count this shelf", "Contar este estante", "Conta questo scaffale"],
+  ["Scan to see what is on this shelf or to count it", "Escanee para ver lo que hay en este estante o para contarlo", "Scansiona per vedere cosa c'è su questo scaffale o per contarlo"],
+  ["QR label for this shelf", "Etiqueta QR para este estante", "Etichetta QR per questo scaffale"],
   ["Engineer kits", "Kits de ingenieros", "Kit degli ingegneri"],
   ["Kit added. Now write its list.", "Kit añadido. Ahora escriba su lista.", "Kit aggiunto. Ora scrivi il suo elenco."],
   ["Nothing on the shelves to move into this kit.", "No hay nada en los estantes para pasar a este kit.", "Niente sugli scaffali da spostare in questo kit."],

@@ -12,6 +12,7 @@ import {
 } from "../../../src/shared/shipping";
 import { api, apiForm, can, fmtDate, fmtTime, type Me } from "../api";
 import logoUrl from "../assets/ronchi-logo.png";
+import { QrLabel } from "../components/QrLabel";
 import { Empty, ErrorNote, Link, PageHead, toast, useLoad } from "../components/ui";
 import { t } from "../i18n";
 import { navigate } from "../router";
@@ -218,7 +219,7 @@ function takePending() {
 export function ShipmentPage({ id, me }: { id: string; me: Me }) {
   const { data, error, reload } = useLoad(() => api(`/shipping/${encodeURIComponent(id)}`), [id]);
   const [editing, setEditing] = useState(false);
-  const [doc, setDoc] = useState<null | "packing" | "bol">(null);
+  const [doc, setDoc] = useState<null | "packing" | "bol" | "label">(null);
   const [shipping, setShipping] = useState(false);
   if (error) return <ErrorNote error={error} />;
   if (!data) return null;
@@ -247,6 +248,7 @@ export function ShipmentPage({ id, me }: { id: string; me: Me }) {
   }
 
   if (editing) return <ShipmentForm shipment={{ ...s, lines: data.lines }} onDone={() => { setEditing(false); reload(); }} />;
+  if (doc === "label") return <QrLabel path={`/shipping/${s.id}`} title={s.number} lines={[s.party, s.machine && `Machine ${s.machine}`, s.reference, s.rma_number, data.totals.pieces > 0 && `${data.totals.pieces} pc`]} onClose={() => setDoc(null)} />;
   if (doc) return <PrintDoc kind={doc} data={data} onClose={() => setDoc(null)} />;
 
   const next = out
@@ -261,6 +263,7 @@ export function ShipmentPage({ id, me }: { id: string; me: Me }) {
         {edit && next && (next[0] === "shipped" ? <button className="btn primary" onClick={() => setShipping(true)}>{next[1]}</button> : <button className="btn primary" onClick={() => step(next[0])}>{next[1]}</button>)}
         {out && <button className="btn" onClick={() => setDoc("packing")}>{t("Packing slip")}</button>}
         {out && <button className="btn" onClick={() => setDoc("bol")}>{t("Bill of lading")}</button>}
+        <button className="btn" onClick={() => setDoc("label")}>{t("QR label")}</button>
         {customerMail && <a className="btn" href={customerMail}>{t("Email the customer")}</a>}
         {edit && <button className="btn" onClick={() => setEditing(true)}>{t("Edit")}</button>}
         {edit && <button className="btn" onClick={remove}>{t("Remove")}</button>}
