@@ -127,4 +127,29 @@ describe("PC catalog loader", () => {
     const sheet = await admin.json(`/api/catalog/sheets/${ids[0]!.id}`);
     expect(sheet.data.rows[0].hotspots).toEqual([{ x: 0.2, y: 0.3, w: 0.02, h: 0.02 }]);
   });
+  it("takes rows from the oldest manuals: an item number and a name, no part number", async () => {
+    const admin = await person("admin");
+    const serial = `${nextSerial++}MZ`;
+    await admin.json("/api/machines", { body: { serial, model: "MIZAR" } });
+    const res = await call(`/machines/${serial}/import`, {
+      method: "POST", key: KEY, type: "application/json",
+      body: JSON.stringify({ fileName: "tavole.pdf", pages: 2, sheets: [{ key: "1", page: 2, title: "TAV. PD 0401 - Filling piston group", titleIt: "Gruppo pistone dosatore", rows: [
+        { pos: "1", code: "", nameIt: "Vite a brugola M5x10", nameEn: "Socket head screw" },
+        { pos: "5", nameEn: "Nut M12" },
+        { pos: "6", code: "CD000252", nameEn: "Spring" },
+      ] }] }),
+    });
+    expect(res.status).toBe(200);
+    const id = ((await res.json()) as any).sheets[0].id;
+    const sheet = await admin.json(`/api/catalog/sheets/${id}`);
+    expect(sheet.data.rows.map((r: any) => [r.pos, r.code, r.name_en])).toEqual([["1", "", "Socket head screw"], ["5", "", "Nut M12"], ["6", "CD000252", "Spring"]]);
+    expect(sheet.data.rows[0].name_it).toBe("Vite a brugola M5x10");
+    // Found by name; never stored as a part of its own.
+    const found = await admin.json("/api/catalog/search?q=Socket%20head%20screw");
+    expect(found.data.results.some((r: any) => r.serial === serial && r.code === "")).toBe(true);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM catalog_parts WHERE code = ''").first("n")).toBe(0);
+    // A row with neither a number nor a name is still refused.
+    const bad = await call(`/machines/${serial}/import`, { method: "POST", key: KEY, type: "application/json", body: JSON.stringify({ fileName: "x.pdf", sheets: [{ key: "1", title: "T", rows: [{ pos: "1", code: "" }] }] }) });
+    expect(bad.status).toBe(400);
+  });
 });
