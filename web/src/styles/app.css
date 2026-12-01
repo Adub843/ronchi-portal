@@ -753,6 +753,12 @@ nav.side .menu-pop{min-width:200px}
 .inv-pills{gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
 .inv-add{margin-bottom:12px}
 .inv-note{margin:0 12px 8px}
+.inv-num{font:inherit;color:var(--accent);background:none;border:0;border-bottom:1px dashed currentColor;padding:0 2px;cursor:pointer}
+.inv-behind td{background:var(--info-soft);padding:8px 14px}
+.inv-behind-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.inv-order{margin:0 12px 10px;flex-wrap:wrap;align-items:end;gap:10px}
+.inv-order label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.inv-order input,.inv-order select{padding:8px 10px;font:inherit;color:var(--ink)}
 .inv-count input{width:84px;text-align:right}
 .inv-scroll{overflow-x:auto;max-width:100%;min-width:0}
 @media (max-width:720px){.inv-count th,.inv-count td{padding-left:6px;padding-right:6px;white-space:normal}.inv-count input{width:68px}}

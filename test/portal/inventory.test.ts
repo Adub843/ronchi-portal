@@ -136,6 +136,37 @@ describe("inventory", () => {
     expect((await item(meagan, "INV-R1")).item.to_order).toBe(null);
   });
 
+  it("an order made from the To order list is an expected delivery, so the part counts as on the way and leaves the list", async () => {
+    const meagan = await person("scheduling");
+    await meagan.json("/api/inventory/import", { body: { rows: [{ part_code: "INV-O1", description: "Order me", location: "R1", qty: 2, reorder_point: 10, reorder_qty: 25 }] } });
+    const before = await item(meagan, "INV-O1");
+    expect(before.item.to_order).toBe(25);
+    // What the Make an order button sends: one incoming shipment with the ticked lines.
+    const made = await meagan.json("/api/shipping", { body: { direction: "in", kind: "from_italy", party: "Ronchi Mario S.p.A.", reference: "RA-PO-77", planned_date: "2026-12-20", lines: [{ part_code: "INV-O1", description: "Order me", qty: before.item.to_order }] } });
+    expect(made.status).toBe(200);
+    const after = await item(meagan, "INV-O1");
+    expect(after.item.incoming).toBe(25);
+    expect(after.item.to_order).toBe(null);
+  });
+
+  it("shows what is behind Held and On the way, each only to people who may see it", async () => {
+    const meagan = await person("scheduling");
+    await meagan.json("/api/inventory/import", { body: { rows: [{ part_code: "INV-B1", location: "R1", qty: 5 }] } });
+    const order = await meagan.json("/api/parts-orders", { body: { customer: "Behind Co", status: "ordered", lines: [{ part_code: "INV-B1", description: "Seal", qty: 3, supplier: "Our stock" }] } });
+    expect(order.status).toBe(200);
+    const inbound = await meagan.json("/api/shipping", { body: { direction: "in", kind: "from_italy", party: "Ronchi Mario S.p.A.", planned_date: "2026-12-22", lines: [{ part_code: "INV-B1", description: "Seal", qty: 8 }] } });
+    const b = await meagan.json("/api/inventory/part/INV-B1/behind");
+    expect(b.status).toBe(200);
+    expect(b.data.holding).toMatchObject([{ id: order.data.id, customer: "Behind Co", qty: 3 }]);
+    expect(b.data.arriving).toMatchObject([{ id: inbound.data.id, number: inbound.data.number, qty: 8, planned_date: "2026-12-22" }]);
+    expect(JSON.stringify(b.data)).not.toMatch(/price|cost/i);
+    // A field service engineer sees stock and shipments, not parts orders.
+    const tech = await (await person("tech")).json("/api/inventory/part/INV-B1/behind");
+    expect(tech.data.holding).toEqual([]);
+    expect(tech.data.mayOrders).toBe(false);
+    expect(tech.data.arriving).toHaveLength(1);
+  });
+
   it("counts a shelf: what differs is corrected as Counted, what was not counted is left alone", async () => {
     const meagan = await person("scheduling");
     await meagan.json("/api/inventory/import", { body: { rows: [

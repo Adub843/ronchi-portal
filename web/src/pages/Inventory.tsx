@@ -15,6 +15,21 @@ const today = () => new Date().toISOString().slice(0, 10);
 const n = (v: number | null | undefined) => (v == null ? "–" : v.toLocaleString(loc(), { maximumFractionDigits: 3 }));
 const money = (v: number | null | undefined) => (v == null ? "–" : v.toLocaleString(loc(), { style: "currency", currency: "USD" }));
 
+/** What is behind one number on the stock list: the orders holding a part, or the deliveries bringing it. */
+function Behind({ part, what }: { part: string; what: "held" | "way" }) {
+  const { data, error } = useLoad<{ holding: Row[]; arriving: Row[]; mayOrders: boolean; mayShip: boolean }>(() => api(`/inventory/part/${enc(part)}/behind`), [part]);
+  if (error) return <ErrorNote error={error} />;
+  if (!data) return <span className="muted">…</span>;
+  if (what === "held") {
+    if (!data.mayOrders) return <span className="muted">{t("Held for parts orders. Your role doesn't show which ones.")}</span>;
+    if (!data.holding.length) return <span className="muted">{t("No order holds this part now.")}</span>;
+    return <ul className="inv-behind-list">{data.holding.map((o) => <li key={o.id}><Link to={`/parts-orders/${o.id}`}>{o.number}</Link> {o.customer} <strong>{t("holds {n}", { n: n(o.qty) })}</strong></li>)}</ul>;
+  }
+  if (!data.mayShip) return <span className="muted">{t("On the way on a delivery. Your role doesn't show which one.")}</span>;
+  if (!data.arriving.length) return <span className="muted">{t("No delivery is bringing this part now.")}</span>;
+  return <ul className="inv-behind-list">{data.arriving.map((s) => <li key={s.id}><Link to={`/shipping/${s.id}`}>{s.number}</Link> {s.party} <strong>{t("brings {n}", { n: n(s.qty) })}</strong>{s.planned_date ? ` · ${t("expected {date}", { date: s.planned_date })}` : ""}</li>)}</ul>;
+}
+
 type View = "all" | "low" | "out" | "reserved" | "reorder";
 const VIEWS: Record<View, (i: Row) => boolean> = { all: (i) => i.active, low: (i) => i.low, out: (i) => i.out, reserved: (i) => i.reserved > 0, reorder: (i) => i.to_order != null };
 
@@ -33,6 +48,29 @@ export function Inventory({ me }: { me: Me }) {
   const value = prices ? all.reduce((s, i) => s + (i.value ?? 0), 0) : null;
 
   const reorder = view === "reorder" && !q;
+  const [behind, setBehind] = useState<string | null>(null); // "<part>:held" or "<part>:way": the number that is opened on the list
+  // Turn the To order list into an order: ticked lines become one expected delivery in Shipping and receiving.
+  const mayOrder = can(me, "shipping.edit");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [order, setOrder] = useState<{ kind: "from_italy" | "supplier"; party: string; date: string; reference: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pick = (code: string) => setPicked((old) => { const next = new Set(old); if (!next.delete(code)) next.add(code); return next; });
+  const chosen = reorder ? shown.filter((i) => picked.has(i.part_code)) : [];
+  async function makeOrder() {
+    if (!order || !chosen.length || busy) return;
+    setBusy(true);
+    try {
+      const r = await api("/shipping", { method: "POST", body: {
+        direction: "in", kind: order.kind, party: order.kind === "from_italy" ? "Ronchi Mario S.p.A." : order.party.trim(), reference: order.reference.trim() || null, planned_date: order.date || null,
+        lines: chosen.map((i) => ({ part_code: i.part_code, description: i.description || i.part_code, qty: i.to_order })),
+      } });
+      toast(t("Order made. It now shows as an expected delivery."));
+      navigate(`/shipping/${r.id}`);
+    } catch (e) {
+      toast((e as Error).message);
+      setBusy(false);
+    }
+  }
   const orderCost = prices && reorder ? shown.reduce((s, i) => s + (i.unit_cost ?? 0) * i.to_order, 0) : null;
 
   function exportCsv() {
@@ -79,11 +117,29 @@ export function Inventory({ me }: { me: Me }) {
         {reorder && !!shown.length && (
           <>
             <p className="muted inv-note">{t("Parts whose free stock, with what is already on the way, has fallen to the reorder point, and parts that orders are waiting for. To order is the part's reorder quantity, or enough to get back above the reorder point.")}{orderCost ? ` ${t("Cost of this list: {amount}.", { amount: money(orderCost) })}` : ""}</p>
+            {mayOrder && (
+              <div className="row inv-order">
+                <button className="btn" type="button" onClick={() => setPicked(chosen.length === Math.min(shown.length, 200) ? new Set() : new Set(shown.slice(0, 200).map((i) => i.part_code)))}>{chosen.length ? t("Untick all") : t("Tick all")}</button>
+                <button className="btn primary" type="button" disabled={!chosen.length} onClick={() => setOrder(order ?? { kind: "from_italy", party: "", date: "", reference: "" })}>{chosen.length ? t("Make an order ({n})", { n: chosen.length }) : t("Make an order")}</button>
+                {!chosen.length && <span className="muted small1">{t("Tick the parts to order, then press Make an order.")}</span>}
+              </div>
+            )}
+            {mayOrder && order && !!chosen.length && (
+              <form className="row inv-order" onSubmit={(e) => { e.preventDefault(); makeOrder(); }}>
+                <label>{t("Order from")} <select value={order.kind} onChange={(e) => setOrder({ ...order, kind: e.target.value as "from_italy" | "supplier" })}><option value="from_italy">{t("Ronchi Italy")}</option><option value="supplier">{t("A supplier")}</option></select></label>
+                {order.kind === "supplier" && <label>{t("Supplier name")} <input value={order.party} required maxLength={200} onChange={(e) => setOrder({ ...order, party: e.target.value })} /></label>}
+                <label>{t("Our PO or order number")} <input value={order.reference} maxLength={80} onChange={(e) => setOrder({ ...order, reference: e.target.value })} /></label>
+                <label>{t("Expected on")} <input type="date" value={order.date} onChange={(e) => setOrder({ ...order, date: e.target.value })} /></label>
+                <button className="btn primary" type="submit" disabled={busy}>{t("Make the order")}</button>
+                <button className="btn" type="button" onClick={() => setOrder(null)}>{t("Cancel")}</button>
+              </form>
+            )}
             <table className="cp-table">
-              <thead><tr><th>{t("Part number")}</th><th>{t("Description")}</th><th className="num">{t("Available")}</th><th className="num">{t("On the way")}</th><th className="num">{t("Reorder at")}</th><th className="num">{t("To order")}</th>{prices && <th className="num">{t("Cost")}</th>}</tr></thead>
+              <thead><tr>{mayOrder && <th></th>}<th>{t("Part number")}</th><th>{t("Description")}</th><th className="num">{t("Available")}</th><th className="num">{t("On the way")}</th><th className="num">{t("Reorder at")}</th><th className="num">{t("To order")}</th>{prices && <th className="num">{t("Cost")}</th>}</tr></thead>
               <tbody>
                 {shown.slice(0, 500).map((i) => (
                   <tr key={i.part_code} className="click" onClick={() => navigate(`/inventory/${enc(i.part_code)}`)}>
+                    {mayOrder && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={picked.has(i.part_code)} onChange={() => pick(i.part_code)} aria-label={t("Order {part}", { part: i.part_code })} /></td>}
                     <td className="mono"><Link to={`/inventory/${enc(i.part_code)}`}>{i.part_code}</Link></td>
                     <td>{i.description ?? "–"} {i.out && <span className="pill p-acc">{t("Out of stock")}</span>}</td>
                     <td className="num">{n(i.available)}</td><td className="num">{i.incoming ? n(i.incoming) : "–"}</td><td className="num">{n(i.reorder_point)}</td>
@@ -104,11 +160,18 @@ export function Inventory({ me }: { me: Me }) {
                   <td className="mono"><Link to={`/inventory/${enc(i.part_code)}`}>{i.part_code}</Link></td>
                   <td>{i.description ?? "–"} {i.out ? <span className="pill p-acc">{t("Out of stock")}</span> : i.low ? <span className="pill p-acc">{t("Low stock")}</span> : null}{!i.active && <span className="pill p-warn">{t("Not kept in stock")}</span>}</td>
                   <td>{i.shelves ?? i.bin ?? "–"}</td>
-                  <td className="num">{n(i.on_hand)}</td><td className="num">{i.reserved ? n(i.reserved) : "–"}</td><td className="num"><strong>{n(i.available)}</strong></td>
-                  <td className="num">{i.incoming ? n(i.incoming) : "–"}</td><td className="num">{n(i.reorder_point)}</td>
+                  <td className="num">{n(i.on_hand)}</td>
+                  <td className="num" onClick={(e) => { if (i.reserved) e.stopPropagation(); }}>{i.reserved ? <button type="button" className="inv-num" aria-expanded={behind === `${i.part_code}:held`} title={t("See the orders holding this part")} onClick={() => setBehind(behind === `${i.part_code}:held` ? null : `${i.part_code}:held`)}>{n(i.reserved)}</button> : "–"}</td>
+                  <td className="num"><strong>{n(i.available)}</strong></td>
+                  <td className="num" onClick={(e) => { if (i.incoming) e.stopPropagation(); }}>{i.incoming ? <button type="button" className="inv-num" aria-expanded={behind === `${i.part_code}:way`} title={t("See the deliveries bringing this part")} onClick={() => setBehind(behind === `${i.part_code}:way` ? null : `${i.part_code}:way`)}>{n(i.incoming)}</button> : "–"}</td>
+                  <td className="num">{n(i.reorder_point)}</td>
                   {prices && <td className="num">{money(i.value)}</td>}
                 </tr>
-              ))}
+              )).flatMap((row, k) => {
+                const i = shown[k]!;
+                const open = behind === `${i.part_code}:held` ? "held" : behind === `${i.part_code}:way` ? "way" : null;
+                return open ? [row, <tr key={`${i.part_code}:behind`} className="inv-behind"><td colSpan={prices ? 9 : 8}><Behind part={i.part_code} what={open} /></td></tr>] : [row];
+              })}
             </tbody>
           </table>
         )}
