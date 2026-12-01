@@ -26,11 +26,9 @@ notices.get("/new", async (c) => {
   const since = c.req.query("since") ?? "";
   const floor = new Date(Date.now() - 10 * 60000).toISOString();
   const from = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(since) && since > floor ? since : floor;
-  const [fresh, unread] = await Promise.all([
-    c.env.DB.prepare("SELECT id, at, kind, detail, link, read_at FROM notices WHERE user_id = ? AND read_at IS NULL AND at > ? ORDER BY at DESC LIMIT 3").bind(u.id, from).all<Parameters<typeof shape>[0]>(),
-    c.env.DB.prepare("SELECT COUNT(*) AS n FROM notices WHERE user_id = ? AND read_at IS NULL").bind(u.id).first<{ n: number }>(),
-  ]);
-  return c.json({ now: now(), notices: fresh.results.map(shape), unread: unread?.n ?? 0 });
+  // One small read: the unread ones, newest first (the count stops at 20, which is plenty for a badge).
+  const { results } = await c.env.DB.prepare("SELECT id, at, kind, detail, link, read_at FROM notices WHERE user_id = ? AND read_at IS NULL ORDER BY at DESC LIMIT 20").bind(u.id).all<Parameters<typeof shape>[0]>();
+  return c.json({ now: now(), notices: results.filter((r) => r.at > from).slice(0, 3).map(shape), unread: results.length });
 });
 
 /** Mark one read (id) or all of them (no id). Only ever the person's own. */

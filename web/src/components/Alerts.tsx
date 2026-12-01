@@ -82,6 +82,7 @@ export function Alerts({ me, path, popups, onUnread }: { me: Me; path: string; p
   const [shown, setShown] = useState<Update[]>([]);
   const [notes, setNotes] = useState<Notice[]>([]);
   const noteSince = useRef<string | null>(null);
+  const noteTick = useRef(0);
   const since = useRef<string | null>(null);
   const pathRef = useRef(path);
   pathRef.current = path;
@@ -112,8 +113,9 @@ export function Alerts({ me, path, popups, onUnread }: { me: Me; path: string; p
       } catch {
         /* offline or signed out: try again next time */
       }
-      // Notices (put on a job, an order moved): the same check, in the same breath.
-      try {
+      // Notices (put on a job, an order moved): checked once for every four message checks,
+      // about once a minute while in use, to keep the number of requests down.
+      if (noteTick.current++ % 4 === 0) try {
         const q = noteSince.current ? `?since=${encodeURIComponent(noteSince.current)}` : "";
         const r = await api<{ now: string; notices: Notice[]; unread: number }>(`/notices/new${q}`);
         if (stop) return;
