@@ -305,6 +305,8 @@ function download(name: string, head: string[], rows: unknown[][]) {
 function StockMove({ me, part, shelves = [], only, onDone }: { me: Me; part?: Row; shelves?: Row[]; only?: MoveType; onDone: () => void }) {
   const kinds = (["receive", "issue", "move", "adjust"] as const).filter((k) => (k === "adjust" ? can(me, "inventory.adjust") : can(me, "inventory.edit")) && (!only || k === only) && (part || k === "receive"));
   const [type, setType] = useState<MoveType>(kinds[0] ?? "receive");
+  // Two shortcuts with their own reason: Scrap takes stock out as Scrapped, Return to stock puts it back as Returned to stock.
+  const [preset, setPreset] = useState<null | "scrap" | "back">(null);
   const [f, setF] = useState<Row>({ part_code: part?.part_code ?? "", description: "", location: shelves[0]?.location ?? part?.bin ?? "", to_location: "", qty: "", reason: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -318,7 +320,7 @@ function StockMove({ me, part, shelves = [], only, onDone }: { me: Me; part?: Ro
     setBusy(true);
     setErr(null);
     try {
-      await api("/inventory/move", { body: { ...f, type } });
+      await api("/inventory/move", { body: { ...f, type, ...(preset === "scrap" ? { reason: "Scrapped" } : preset === "back" ? { reason: "Returned to stock" } : {}) } });
       toast(t("Saved"));
       onDone();
     } catch (x) {
@@ -327,13 +329,16 @@ function StockMove({ me, part, shelves = [], only, onDone }: { me: Me; part?: Ro
       setBusy(false);
     }
   }
-  const reasons = type === "adjust" ? ADJUST_REASONS : type === "issue" ? ISSUE_REASONS : null;
+  const reasons = preset ? null : type === "adjust" ? ADJUST_REASONS : type === "issue" ? ISSUE_REASONS : null;
+  const mayMove = can(me, "inventory.edit") && !only && !!part;
   const labels: Record<string, string> = { receive: t("Put into stock"), issue: t("Take out"), move: t("Move to another shelf"), adjust: t("Correct the count") };
   return (
     <form onSubmit={save} className="stack inv-move">
       {kinds.length > 1 && (
         <div className="seg" role="radiogroup" aria-label={t("What are you doing?")}>
-          {kinds.map((k) => <button key={k} type="button" role="radio" aria-checked={type === k} className={type === k ? "on" : ""} onClick={() => setType(k)}>{labels[k]}</button>)}
+          {kinds.map((k) => <button key={k} type="button" role="radio" aria-checked={type === k && !preset} className={type === k && !preset ? "on" : ""} onClick={() => { setPreset(null); setType(k); }}>{labels[k]}</button>)}
+          {mayMove && <button type="button" role="radio" aria-checked={preset === "scrap"} className={preset === "scrap" ? "on" : ""} onClick={() => { setPreset("scrap"); setType("issue"); }}>{t("Scrap")}</button>}
+          {mayMove && <button type="button" role="radio" aria-checked={preset === "back"} className={preset === "back" ? "on" : ""} onClick={() => { setPreset("back"); setType("receive"); }}>{t("Return to stock")}</button>}
         </div>
       )}
       <datalist id="inv-shelves">{(known.data?.shelves ?? []).map((s) => <option key={s} value={s} />)}</datalist>
@@ -369,7 +374,7 @@ function StockMove({ me, part, shelves = [], only, onDone }: { me: Me; part?: Ro
 }
 
 export function InventoryPart({ code, me }: { code: string; me: Me }) {
-  const { data, error, reload } = useLoad<{ item: Row; levels: Row[]; moves: Row[]; holding: Row[]; catalogName: string | null }>(() => api(`/inventory/part/${enc(code)}`), [code]);
+  const { data, error, reload } = useLoad<{ item: Row; levels: Row[]; moves: Row[]; holding: Row[]; catalogName: string | null; scrapped: number }>(() => api(`/inventory/part/${enc(code)}`), [code]);
   const [acting, setActing] = useState(false);
   const [label, setLabel] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -398,6 +403,7 @@ export function InventoryPart({ code, me }: { code: string; me: Me }) {
         {box(t("Available"), n(i.available), i.low || i.out)}
         {box(t("On the way"), n(i.incoming))}
         {prices && box(t("Stock value"), money(i.value))}
+        {data.scrapped > 0 && box(t("Scrapped so far"), n(data.scrapped))}
       </div>
       {acting && <div className="panel"><StockMove me={me} part={i} shelves={data.levels} onDone={() => { setActing(false); reload(); }} /></div>}
       {editing && <div className="panel"><ItemEdit me={me} item={i} onDone={(saved) => { setEditing(false); if (saved) reload(); }} /></div>}

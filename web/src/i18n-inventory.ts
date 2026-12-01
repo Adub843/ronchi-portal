@@ -6,7 +6,7 @@ export const INVENTORY_DYNAMIC = [
   "Put into stock", "Taken out", "Moved shelf", "Count corrected", "Opening stock",
   "Counted", "Damaged", "Lost", "Found", "Wrong part number", "Used on a job, not recorded", "Other",
   "Delivery checked in", "Shipped", "Shipment taken back", "On quality hold", "Delivery removed",
-  "Parts order", "Field service job", "Warranty", "Sample", "Returned to supplier", "Scrapped",
+  "Parts order", "Field service job", "Warranty", "Sample", "Returned to supplier", "Scrapped", "Returned to stock",
   "Description", "Usual shelf", "Reorder when at or below", "Reorder quantity", "Cost each", "Notes", "Kept in stock",
   "Inventory", "Pick a reason for the correction.", "Pick a different shelf to move to.", "That part is not in stock.", "Type what you counted for at least one part.", "Someone else just took that stock. Reload and try again.",
   "See stock", "What is on the shelves, where, what is reserved and what is low.",
@@ -16,6 +16,10 @@ export const INVENTORY_DYNAMIC = [
 ];
 
 const PAIRS: [string, string, string][] = [
+  ["Scrap", "Desechar", "Rottamare"],
+  ["Return to stock", "Devolver a existencias", "Rimetti a magazzino"],
+  ["Returned to stock", "Devuelto a existencias", "Rimesso a magazzino"],
+  ["Scrapped so far", "Desechado hasta hoy", "Rottamato finora"],
   ["Count this shelf", "Contar este estante", "Conta questo scaffale"],
   ["Scan to see what is on this shelf or to count it", "Escanee para ver lo que hay en este estante o para contarlo", "Scansiona per vedere cosa c'è su questo scaffale o per contarlo"],
   ["QR label for this shelf", "Etiqueta QR para este estante", "Etichetta QR per questo scaffale"],
