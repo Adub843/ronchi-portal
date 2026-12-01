@@ -368,7 +368,7 @@ function StockMove({ me, part, shelves = [], only, onDone }: { me: Me; part?: Ro
         <div className="field"><label htmlFor="inv-note">{t("Note")}</label><input id="inv-note" value={f.note} onChange={(e) => set("note", e.target.value)} placeholder={type === "issue" ? t("e.g. order or job number") : ""} /></div>
       </div>
       <ErrorNote error={err} />
-      <div className="row"><button className="btn primary" type="submit" disabled={busy}>{labels[type]}</button><button className="btn" type="button" onClick={onDone}>{t("Cancel")}</button></div>
+      <div className="row"><button className="btn primary" type="submit" disabled={busy}>{preset === "scrap" ? t("Scrap") : preset === "back" ? t("Return to stock") : labels[type]}</button><button className="btn" type="button" onClick={onDone}>{t("Cancel")}</button></div>
     </form>
   );
 }
