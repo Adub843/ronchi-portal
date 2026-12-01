@@ -120,6 +120,7 @@ export function Inventory({ me }: { me: Me }) {
       <div className="row cp-filters">
         <input className="panel" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search part number, description or shelf")} aria-label={t("Search stock")} />
         <button className="btn" onClick={exportCsv} disabled={!shown.length}>{t("Export CSV")}</button>
+        <button className="btn" onClick={() => navigate("/inventory/reports")}>{t("Reports")}</button>
       </div>
       <div className="panel tbl">
         {data && !all.length && <Empty>{can(me, "inventory.adjust") ? t("Nothing in stock yet. Press Import a stock list to bring in a spreadsheet, or Put into stock to add one part.") : t("Nothing in stock yet.")}</Empty>}
@@ -628,5 +629,100 @@ export function InventoryCount({ me }: { me: Me }) {
         </div>
       )}
     </div>
+  );
+}
+
+// ---- Reports: slow movers, in and out between two days, and what went to each customer and machine ----
+
+function saveCsv(name: string, head: string[], rows: (string | number)[][]) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([toCsv(head, rows.map((r) => r.map(String)))], { type: "text/csv" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export function InventoryReports() {
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const [from, setFrom] = useState(ago(90));
+  const [to, setTo] = useState(today());
+  const [idle, setIdle] = useState<90 | 180>(90);
+  const [by, setBy] = useState<"customer" | "machine">("customer");
+  const ok = !!from && !!to && from <= to;
+  const { data, error } = useLoad<{ slow: Row[]; flow: Row[]; usage: Row[]; mayShip: boolean; prices: boolean }>(() => (ok ? api(`/inventory/reports?from=${from}&to=${to}`) : Promise.resolve(null as never)), [from, to]);
+  const slow = (data?.slow ?? []).filter((r) => r.days >= idle);
+  const slowValue = slow.reduce((a, r) => a + (r.value ?? 0), 0);
+  // What went out through shipments, grouped by customer or by machine.
+  const groups = useMemo(() => {
+    const m = new Map<string, { name: string; sub: string; qty: number; parts: Row[] }>();
+    for (const r of data?.usage ?? []) {
+      if (by === "machine" && !r.machine) continue;
+      const key = by === "customer" ? r.party : r.machine;
+      const g: { name: string; sub: string; qty: number; parts: Row[] } = m.get(key) ?? { name: key, sub: by === "machine" ? r.party : "", qty: 0, parts: [] };
+      g.qty += r.qty;
+      const same = g.parts.find((p) => p.part_code === r.part_code);
+      if (same) same.qty += r.qty; else g.parts.push({ part_code: r.part_code, description: r.description, qty: r.qty });
+      m.set(key, g);
+    }
+    return [...m.values()].sort((a, b) => b.qty - a.qty);
+  }, [data, by]);
+  const dateBox = { padding: "8px 12px", font: "inherit" } as const;
+  return (
+    <>
+      <PageHead title={t("Inventory reports")} sub={t("Parts that are not moving, what came in and went out, and where the parts went.")} />
+      <ErrorNote error={error} />
+      <div className="panel stack">
+        <div className="row">
+          <h2 style={{ margin: 0 }}>{t("Slow movers")}</h2>
+          <div className="seg" role="radiogroup" aria-label={t("Slow movers")}>
+            {([90, 180] as const).map((d) => <button key={d} type="button" role="radio" aria-checked={idle === d} className={idle === d ? "on" : ""} onClick={() => setIdle(d)}>{t("{n} days", { n: d })}</button>)}
+          </div>
+          <span className="spacer" />
+          <button className="btn small" disabled={!slow.length} onClick={() => saveCsv(`slow-movers-${idle}-days-${today()}.csv`, ["Part number", "Description", "Usual shelf", "On hand", "Last went out", "Days without going out", ...(data?.prices ? ["Stock value"] : [])], slow.map((r) => [r.part_code, r.description ?? "", r.bin ?? "", r.on_hand, r.last_out?.slice(0, 10) ?? "", r.days, ...(data?.prices ? [r.value ?? ""] : [])]))}>{t("Export CSV")}</button>
+        </div>
+        <p className="muted" style={{ margin: 0 }}>{t("In stock, and none has gone out for this long. A part that never went out counts from the day it first came in.")}{data?.prices && slow.length ? ` ${t("Stock value")}: ${money(slowValue)}` : ""}</p>
+        {data && !slow.length ? <Empty>{t("Nothing has sat that long.")}</Empty> : (
+          <div className="tbl"><table className="cp-table">
+            <thead><tr><th>{t("Part")}</th><th>{t("Usual shelf")}</th><th className="num">{t("On hand")}</th><th>{t("Last went out")}</th><th className="num">{t("Days")}</th>{data?.prices && <th className="num">{t("Stock value")}</th>}</tr></thead>
+            <tbody>{slow.slice(0, 500).map((r) => <tr key={r.part_code}><td><Link to={`/inventory/${enc(r.part_code)}`} className="mono">{r.part_code}</Link> {r.description}</td><td>{r.bin ?? "–"}</td><td className="num">{n(r.on_hand)}</td><td>{r.last_out ? r.last_out.slice(0, 10) : t("Never")}</td><td className="num">{r.days}</td>{data?.prices && <td className="num">{money(r.value)}</td>}</tr>)}</tbody>
+          </table></div>
+        )}
+      </div>
+      <div className="row" style={{ marginTop: 16 }}>
+        <label htmlFor="rp-from">{t("From")}</label><input id="rp-from" className="panel" style={dateBox} type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+        <label htmlFor="rp-to">{t("To")}</label><input id="rp-to" className="panel" style={dateBox} type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+      </div>
+      <div className="panel stack">
+        <div className="row">
+          <h2 style={{ margin: 0 }}>{t("In and out")}</h2><span className="spacer" />
+          <button className="btn small" disabled={!data?.flow.length} onClick={() => saveCsv(`stock-in-out-${from}-to-${to}.csv`, ["Part number", "Description", "Came in", "Went out", "Of which scrapped", "Corrections"], (data?.flow ?? []).map((r) => [r.part_code, r.description ?? "", r.came_in, r.went_out, r.scrapped, r.corrected]))}>{t("Export CSV")}</button>
+        </div>
+        {data && !data.flow.length ? <Empty>{t("No stock changed between these days.")}</Empty> : (
+          <div className="tbl"><table className="cp-table">
+            <thead><tr><th>{t("Part")}</th><th className="num">{t("Came in")}</th><th className="num">{t("Went out")}</th><th className="num">{t("Of which scrapped")}</th><th className="num">{t("Corrections")}</th></tr></thead>
+            <tbody>{(data?.flow ?? []).slice(0, 500).map((r) => <tr key={r.part_code}><td><Link to={`/inventory/${enc(r.part_code)}`} className="mono">{r.part_code}</Link> {r.description}</td><td className="num">{n(r.came_in)}</td><td className="num">{n(r.went_out)}</td><td className="num">{r.scrapped ? n(r.scrapped) : "–"}</td><td className="num">{r.corrected ? (r.corrected > 0 ? "+" : "") + n(r.corrected) : "–"}</td></tr>)}</tbody>
+          </table></div>
+        )}
+      </div>
+      {data?.mayShip && (
+        <div className="panel stack" style={{ marginTop: 16 }}>
+          <div className="row">
+            <h2 style={{ margin: 0 }}>{t("Where the parts went")}</h2>
+            <div className="seg" role="radiogroup" aria-label={t("Where the parts went")}>
+              {(["customer", "machine"] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={by === v} className={by === v ? "on" : ""} onClick={() => setBy(v)}>{v === "customer" ? t("By customer") : t("By machine")}</button>)}
+            </div>
+            <span className="spacer" />
+            <button className="btn small" disabled={!data.usage.length} onClick={() => saveCsv(`parts-used-${from}-to-${to}.csv`, ["Customer", "Machine", "Part number", "Description", "Quantity"], data.usage.map((r) => [r.party, r.machine ?? "", r.part_code, r.description ?? "", r.qty]))}>{t("Export CSV")}</button>
+          </div>
+          <p className="muted" style={{ margin: 0 }}>{t("Parts that left stock on a shipment between these days.")}</p>
+          {!groups.length ? <Empty>{by === "machine" ? t("No shipment with a machine on it took parts from stock between these days.") : t("No shipment took parts from stock between these days.")}</Empty> : (
+            <div className="tbl"><table className="cp-table">
+              <thead><tr><th>{by === "customer" ? t("Customer") : t("Machine")}</th><th>{t("Parts")}</th><th className="num">{t("Quantity")}</th></tr></thead>
+              <tbody>{groups.slice(0, 300).map((g) => <tr key={g.name}><td><strong>{g.name}</strong>{g.sub && <div className="muted">{g.sub}</div>}</td><td>{g.parts.slice(0, 8).map((p) => <div key={p.part_code}><Link to={`/inventory/${enc(p.part_code)}`} className="mono">{p.part_code}</Link> {p.description} × {n(p.qty)}</div>)}{g.parts.length > 8 && <div className="muted">{t("and {n} more", { n: g.parts.length - 8 })}</div>}</td><td className="num">{n(g.qty)}</td></tr>)}</tbody>
+            </table></div>
+          )}
+        </div>
+      )}
+    </>
   );
 }

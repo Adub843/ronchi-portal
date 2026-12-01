@@ -101,6 +101,61 @@ inventory.get("/", async (c) => {
   return c.json({ items: results.map((i) => shape(i, side, prices)) });
 });
 
+/**
+ * Reports: parts that have not moved in 90 or 180 days, what came in and went out between two days,
+ * and what went to each customer and machine (through shipments) in that time.
+ * Costs and values only for inventory.prices; customers and machines only for shipping.view.
+ */
+inventory.get("/reports", async (c) => {
+  const u = requirePerm(c, "inventory.view");
+  const db = c.env.DB;
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  const from = c.req.query("from") ?? "", to = c.req.query("to") ?? "";
+  if (!day.test(from) || !day.test(to) || from > to) fail(400, "Pick the first and last day.");
+  const end = to + "T23:59:59.999Z";
+  const prices = has(u, "inventory.prices");
+  const mayShip = has(u, "shipping.view") && (await tables(db, "shipments"));
+  const [idle, flow, usage] = await Promise.all([
+    db.prepare(
+      `SELECT i.part_code, i.description, i.bin, i.unit_cost,
+              (SELECT SUM(l.qty) FROM stock_levels l WHERE l.part_code = i.part_code) AS on_hand,
+              (SELECT MAX(m.at) FROM stock_moves m WHERE m.part_code = i.part_code AND m.type = 'issue') AS last_out,
+              (SELECT MIN(m.at) FROM stock_moves m WHERE m.part_code = i.part_code) AS first_in
+         FROM stock_items i WHERE i.active = 1 ORDER BY i.part_code LIMIT 10000`,
+    ).all<{ part_code: string; description: string | null; bin: string | null; unit_cost: number | null; on_hand: number | null; last_out: string | null; first_in: string | null }>(),
+    db.prepare(
+      `SELECT m.part_code, i.description,
+              SUM(CASE WHEN m.type IN ('receive', 'opening') THEN m.delta ELSE 0 END) AS came_in,
+              SUM(CASE WHEN m.type = 'issue' THEN -m.delta ELSE 0 END) AS went_out,
+              SUM(CASE WHEN m.type = 'issue' AND m.reason = 'Scrapped' THEN -m.delta ELSE 0 END) AS scrapped,
+              SUM(CASE WHEN m.type = 'adjust' THEN m.delta ELSE 0 END) AS corrected
+         FROM stock_moves m LEFT JOIN stock_items i ON i.part_code = m.part_code
+        WHERE m.at >= ? AND m.at <= ? AND m.type != 'move'
+        GROUP BY m.part_code ORDER BY went_out DESC, m.part_code LIMIT 5000`,
+    ).bind(from, end).all<Row>(),
+    mayShip
+      ? db.prepare(
+          `SELECT s.party, s.machine, m.part_code, i.description, -SUM(m.delta) AS qty
+             FROM stock_moves m JOIN shipments s ON s.id = m.source_id LEFT JOIN stock_items i ON i.part_code = m.part_code
+            WHERE m.source_type = 'shipment' AND s.direction = 'out' AND m.at >= ? AND m.at <= ?
+            GROUP BY s.party, s.machine, m.part_code HAVING qty > 0 ORDER BY s.party, s.machine, qty DESC LIMIT 5000`,
+        ).bind(from, end).all<Row>()
+      : Promise.resolve({ results: [] as Row[] }),
+  ]);
+  // Idle: in stock, and nothing has gone out for 90 days (counted from the day it first came in when it never went out).
+  const nowMs = Date.now();
+  const slow = idle.results.flatMap((i) => {
+    const since = i.last_out ?? i.first_in;
+    if (!since || !(i.on_hand && i.on_hand > 0)) return [];
+    const days = Math.floor((nowMs - Date.parse(since)) / 86_400_000);
+    if (days < 90) return [];
+    const row: Row = { part_code: i.part_code, description: i.description, bin: i.bin, on_hand: i.on_hand, last_out: i.last_out, days };
+    if (prices) row.value = i.unit_cost == null ? null : Math.round(i.on_hand * i.unit_cost * 100) / 100;
+    return [row];
+  }).sort((a, b) => b.days - a.days);
+  return c.json({ from, to, slow, flow: flow.results, usage: usage.results, mayShip, prices });
+});
+
 /** Shelf names already in use, for the pick lists. */
 inventory.get("/shelves", async (c) => {
   requirePerm(c, "inventory.view");
