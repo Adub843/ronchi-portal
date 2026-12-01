@@ -68,6 +68,7 @@ const WORDS: Record<string, Pair> = {
   "Tick the box when the line has been trained. Everyone trained writes their name and signs at the bottom.": ["Marque la casilla cuando se haya formado esa línea. Cada persona formada escribe su nombre y firma abajo.", "Spunta la casella quando la riga è stata formata. Ogni persona formata scrive il proprio nome e firma in fondo."],
   "Name of each person trained": ["Nombre de cada persona formada", "Nome di ogni persona formata"],
   "Trained": ["Formado", "Formato"],
+  "Grip open and close position": ["Posición de apertura y cierre de la pinza", "Posizione di apertura e chiusura della pinza"],
   "Signature": ["Firma", "Firma"],
 };
 export const TRAINING_ES: Record<string, string> = Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, v[0]]));

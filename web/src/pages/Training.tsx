@@ -121,6 +121,9 @@ function Sheet({ machine, track, user, onClose }: { machine: string; track: Trac
 // One tick column per line: the numbered name boxes came out (Aaron, 2026-12-01: "take it out").
 // Names and signatures of everyone trained go in the list at the bottom.
 const SHEET_PEOPLE = 6;
+// Lines every capper checklist has, whatever its manual says (Aaron, 2026-12-01: "grip open and close position ... add that").
+const CAPPER_LINES = ["Grip open and close position"];
+const isCapper = (machine: string, model: string | null) => /TP$/i.test(machine) || /capper|sirio|tappatrice/i.test(model ?? "");
 function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => void }) {
   const op = useLoad(() => api(`/training/sheet?machine=${encodeURIComponent(machine)}&track=operator`), [machine]);
   const te = useLoad(() => api(`/training/sheet?machine=${encodeURIComponent(machine)}&track=maintenance`), [machine]);
@@ -162,6 +165,7 @@ function ChecklistSheet({ machine, onClose }: { machine: string; onClose: () => 
                   <tr key={m.key} className="tr-sheet-group"><td colSpan={2}>{t(m.title)}</td></tr>,
                   ...m.lessons.map((l) => <tr key={l.id}><td>{l.title}</td><td className="tr-sheet-box"><i /></td></tr>),
                 ])}
+                {k.track === "operator" && isCapper(machine, model) && CAPPER_LINES.map((l) => <tr key={l}><td>{t(l)}</td><td className="tr-sheet-box"><i /></td></tr>)}
                 {[1, 2, 3].map((n) => <tr key={`w${n}`}><td className="tr-sheet-write">{n === 1 ? t("Other (write in)") : " "}</td><td className="tr-sheet-box"><i /></td></tr>)}
               </tbody>
             </table>
