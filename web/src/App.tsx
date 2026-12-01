@@ -1,7 +1,7 @@
 import logoUrl from "./assets/ronchi-logo.png";
 // The staff app shell: top bar with the account menu, the L2 menu (a bar under the header; a bottom
 // tab bar on phones), new-message alerts, and the page for the current address.
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { api, can, type Me } from "./api";
 import { Alerts, initials, setSound, soundOn, type Unread } from "./components/Alerts";
 import { Chevron } from "./components/icons";
@@ -13,28 +13,53 @@ import { applyTheme, type Prefs } from "./theme";
 import { SignIn } from "./pages/SignIn";
 import { Welcome } from "./pages/Welcome";
 import { Home } from "./pages/Home";
-import { Boards, BoardPage, Chats } from "./pages/Boards";
-import { ChangePartPage, ChangeParts } from "./pages/ChangeParts";
-import { Inventory, InventoryCount, InventoryImport, InventoryPart, InventoryReports } from "./pages/Inventory";
-import { MachineDealPage, MachineSales, NewMachineDeal } from "./pages/MachineSales";
-import { MachineDealsImport } from "./pages/MachineForecast";
-import { MachineQuotePage } from "./pages/MachineQuote";
-import { NewPartsOrder, PartsOrderPage, PartsOrders } from "./pages/PartsOrders";
-import { Machines, MachinePage } from "./pages/Machines";
-import { KbArticle, KnowledgeBase } from "./pages/Knowledge";
-import { People } from "./pages/People";
-import { Catalog } from "./pages/Catalog";
-import { Customers, Quotes } from "./pages/Customers";
-import { forgetQuote, QuotePage as PartsQuotePage } from "./pages/PartsQuote";
-import { Settings } from "./pages/Settings";
-import { JobList, JobPage, NewJob } from "./pages/Jobs";
-import { BillingWeek } from "./pages/Workbook";
-import { WorkbookPage } from "./pages/FieldServiceWorkbook";
-import { Learn } from "./pages/Learn";
-import { Connect } from "./pages/Connect";
-import { NewShipment, ShipmentPage, Shipping } from "./pages/Shipping";
+import { forgetQuote } from "./pages/PartsQuote";
 import { fromOldAddress, groupedMenu, menuFor, pageAllowed, type NavItem } from "./nav";
 import { roleLabel, useRoleNames } from "./roles";
+
+// Each section's pages load when first opened, so the first page comes up sooner (portal check, item 15).
+// Sign-in, the welcome page and Home stay in the first file.
+function page<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  return lazy(async () => ({ default: (await load())[name] as Extract<M[K], ComponentType<any>> }));
+}
+const Boards = page(() => import("./pages/Boards"), "Boards");
+const BoardPage = page(() => import("./pages/Boards"), "BoardPage");
+const Chats = page(() => import("./pages/Boards"), "Chats");
+const ChangePartPage = page(() => import("./pages/ChangeParts"), "ChangePartPage");
+const ChangeParts = page(() => import("./pages/ChangeParts"), "ChangeParts");
+const Inventory = page(() => import("./pages/Inventory"), "Inventory");
+const InventoryCount = page(() => import("./pages/Inventory"), "InventoryCount");
+const InventoryImport = page(() => import("./pages/Inventory"), "InventoryImport");
+const InventoryPart = page(() => import("./pages/Inventory"), "InventoryPart");
+const InventoryReports = page(() => import("./pages/Inventory"), "InventoryReports");
+const MachineDealPage = page(() => import("./pages/MachineSales"), "MachineDealPage");
+const MachineSales = page(() => import("./pages/MachineSales"), "MachineSales");
+const NewMachineDeal = page(() => import("./pages/MachineSales"), "NewMachineDeal");
+const MachineDealsImport = page(() => import("./pages/MachineForecast"), "MachineDealsImport");
+const MachineQuotePage = page(() => import("./pages/MachineQuote"), "MachineQuotePage");
+const NewPartsOrder = page(() => import("./pages/PartsOrders"), "NewPartsOrder");
+const PartsOrderPage = page(() => import("./pages/PartsOrders"), "PartsOrderPage");
+const PartsOrders = page(() => import("./pages/PartsOrders"), "PartsOrders");
+const Machines = page(() => import("./pages/Machines"), "Machines");
+const MachinePage = page(() => import("./pages/Machines"), "MachinePage");
+const KbArticle = page(() => import("./pages/Knowledge"), "KbArticle");
+const KnowledgeBase = page(() => import("./pages/Knowledge"), "KnowledgeBase");
+const People = page(() => import("./pages/People"), "People");
+const Catalog = page(() => import("./pages/Catalog"), "Catalog");
+const Customers = page(() => import("./pages/Customers"), "Customers");
+const Quotes = page(() => import("./pages/Customers"), "Quotes");
+const PartsQuotePage = page(() => import("./pages/PartsQuote"), "QuotePage");
+const Settings = page(() => import("./pages/Settings"), "Settings");
+const JobList = page(() => import("./pages/Jobs"), "JobList");
+const JobPage = page(() => import("./pages/Jobs"), "JobPage");
+const NewJob = page(() => import("./pages/Jobs"), "NewJob");
+const BillingWeek = page(() => import("./pages/Workbook"), "BillingWeek");
+const WorkbookPage = page(() => import("./pages/FieldServiceWorkbook"), "WorkbookPage");
+const Learn = page(() => import("./pages/Learn"), "Learn");
+const Connect = page(() => import("./pages/Connect"), "Connect");
+const NewShipment = page(() => import("./pages/Shipping"), "NewShipment");
+const ShipmentPage = page(() => import("./pages/Shipping"), "ShipmentPage");
+const Shipping = page(() => import("./pages/Shipping"), "Shipping");
 
 // Chrome and Edge offer to install the portal as an app (own window, icon on the desktop or home screen).
 // The offer arrives once, early, so it is kept here until someone picks "Install as an app".
@@ -293,7 +318,7 @@ export function App() {
                 <span aria-hidden="true">←</span> {t("Back")}
               </button>
             )}
-            {page}
+            <Suspense fallback={null}>{page}</Suspense>
           </main>
         </div>
       </div>

@@ -19,6 +19,29 @@ export function Machines({ me }: { me: Me }) {
   const [importing, setImporting] = useState(false);
   const [form, setForm] = useState({ serial: "", model: "", customer: "", site: "" });
   const [err, setErr] = useState<string | null>(null);
+  // Fix-up lists: machines with no model or no customer, filled in right in the row.
+  const [gap, setGap] = useState<"" | "model" | "customer">("");
+  const [fixed, setFixed] = useState<Record<string, { model?: string; customer?: string; updated_at?: string }>>({});
+  const mayFix = can(me, "machines.edit");
+  const rows: any[] = (data?.machines ?? []).map((m: any) => ({ ...m, ...(fixed[m.id] ?? {}) }));
+  const missing = (k: "model" | "customer") => (data?.machines ?? []).filter((m: any) => !m[k]).length;
+  const shown = gap ? rows.filter((m) => !(data?.machines ?? []).find((x: any) => x.id === m.id)?.[gap]) : rows;
+
+  async function fix(m: any, k: "model" | "customer", value: string) {
+    const v = value.trim();
+    if (!v || v === (m[k] ?? "")) return;
+    try {
+      await api(`/machines/${encodeURIComponent(m.id)}`, { method: "PATCH", body: { [k]: v } });
+      setFixed((f) => ({ ...f, [m.id]: { ...(f[m.id] ?? {}), [k]: v } }));
+      toast(t("Saved"));
+    } catch (x) {
+      toast((x as Error).message);
+    }
+  }
+  const cell = (m: any, k: "model" | "customer") =>
+    gap && mayFix && (k === gap || !m[k])
+      ? <input className="panel" style={{ padding: "6px 8px", font: "inherit", width: "100%", minWidth: 120 }} defaultValue={m[k] ?? ""} placeholder={k === "model" ? t("Model") : t("Customer")} aria-label={`${m.serial} ${k === "model" ? t("Model") : t("Customer")}`} onBlur={(e) => fix(m, k, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+      : (m[k] ?? "–");
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -53,17 +76,28 @@ export function Machines({ me }: { me: Me }) {
         <input className="panel" style={{ flex: 1, padding: "10px 12px", font: "inherit" }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search by machine number, model, customer or site")} aria-label={t("Search machines")} />
         <button className="btn" type="submit">{t("Search")}</button>
       </form>
+      {!!data?.machines.length && (missing("model") > 0 || missing("customer") > 0 || gap) && (
+        <div className="row">
+          <div className="seg" role="radiogroup" aria-label={t("Show")}>
+            {([["", t("All")], ["model", t("No model ({n})", { n: missing("model") })], ["customer", t("No customer ({n})", { n: missing("customer") })]] as const).map(([v, l]) => (
+              <button key={v} type="button" role="radio" aria-checked={gap === v} className={gap === v ? "on" : ""} onClick={() => setGap(v)}>{l}</button>
+            ))}
+          </div>
+          {gap && mayFix && <span className="muted">{t("Type in the row and press Enter. Each one saves by itself.")}</span>}
+        </div>
+      )}
       <ErrorNote error={error} />
       <div className="panel tbl">
+        {data && !!data.machines.length && !shown.length && <Empty>{t("None left. Every machine here has one.")}</Empty>}
         {data && !data.machines.length && <Empty>{query ? t("No machines match.") : t("No machines yet. They'll be loaded from the MACHINE_MANUALS folders.")}</Empty>}
-        {!!data?.machines.length && (
+        {!!shown.length && (
           <table>
             <thead><tr><th>{t("Machine")}</th><th>{t("Model")}</th><th>{t("Customer")}</th><th>{t("Site")}</th></tr></thead>
             <tbody>
-              {data.machines.map((m: any) => (
+              {shown.slice(0, gap ? 300 : undefined).map((m: any) => (
                 <tr key={m.id}>
                   <td className="mono"><Link to={`/machines/${m.id}`}>{m.serial}</Link></td>
-                  <td>{m.model ?? "–"}</td><td>{m.customer ?? "–"}</td><td>{m.site ?? "–"}</td>
+                  <td>{cell(m, "model")}</td><td>{cell(m, "customer")}</td><td>{m.site ?? "–"}</td>
                 </tr>
               ))}
             </tbody>
