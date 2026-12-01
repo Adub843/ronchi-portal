@@ -238,6 +238,12 @@ shipping.get("/", async (c) => {
   const done = [...DONE_STATUSES];
   if (view === "open") where.push(`s.status NOT IN (${marks(done.length)})`), args.push(...done);
   if (view === "done") where.push(`s.status IN (${marks(done.length)})`), args.push(...done);
+  if (view === "week") {
+    // Open work planned up to the day asked for (the page sends six days from today), late ones included.
+    const until = c.req.query("until") ?? "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) fail(400, "Say which day the week ends.");
+    where.push(`s.status NOT IN (${marks(done.length)}) AND s.planned_date IS NOT NULL AND s.planned_date <= ?`), args.push(...done, until);
+  }
   if (view === "problems") where.push("s.problem IS NOT NULL");
   if (view === "hold") where.push("s.id IN (SELECT shipment_id FROM shipment_lines WHERE hold = 1)");
   const status = c.req.query("status");

@@ -238,6 +238,7 @@ const E: [string, string, string][] = [
   ["a change-part order", "un pedido de piezas de cambio", "un ordine di parti di cambio"],
   ["a parts order", "un pedido de repuestos", "un ordine ricambi"],
   ["an order", "un pedido", "un ordine"],
+  ["Nothing is planned for the next seven days.", "No hay nada planificado para los próximos siete días.", "Non c'è nulla in programma per i prossimi sette giorni."],
 ];
 
 export const SHIPPING_ES: Record<string, string> = Object.fromEntries(E.map(([en, es]) => [en, es]));

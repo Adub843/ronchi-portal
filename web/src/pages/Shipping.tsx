@@ -2,7 +2,7 @@
 // packages, items, checking deliveries in, photos and papers, printable packing slip and bill of lading),
 // and the form to make or change one. Server side: src/portal/routes/shipping.ts.
 // The shipping documents (packing slip, bill of lading) print in English, since they go to US carriers and customers.
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { toCsv } from "../../../src/shared/csv";
 import { STATUS_LABELS as PO_STATUS } from "../../../src/shared/parts-orders";
 import { ACCEPT, fileProblem, fmtSize } from "../../../src/shared/files";
@@ -70,7 +70,8 @@ export function Shipping({ me }: { me: Me }) {
   const [view, setView] = useState("open");
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
-  const params = new URLSearchParams({ view: tile?.view ?? view, ...(tile?.status ? { status: tile.status } : {}), ...((tile?.direction ?? direction) ? { direction: tile?.direction ?? direction } : {}), q: query });
+  const weekOn = view === "week" && !tile;
+  const params = new URLSearchParams({ view: tile?.view ?? view, ...(weekOn ? { until: dayPlus(6) } : {}), ...(tile?.status ? { status: tile.status } : {}), ...((tile?.direction ?? direction) ? { direction: tile?.direction ?? direction } : {}), q: query });
   const { data, error } = useLoad(() => api(`/shipping?${params}`), [params.toString()]);
   const edit = can(me, "shipping.edit");
   const waitingOn = tile?.id === "waiting";
@@ -111,7 +112,7 @@ export function Shipping({ me }: { me: Me }) {
           ))}
         </div>
         <div className="seg" role="radiogroup" aria-label={t("Which")}>
-          {([["open", t("Open")], ["done", t("Finished")], ["all", t("All")]] as const).map(([v, l]) => (
+          {([["open", t("Open")], ["week", t("This week")], ["done", t("Finished")], ["all", t("All")]] as const).map(([v, l]) => (
             <button key={v} type="button" role="radio" aria-checked={view === v && !tile} className={view === v && !tile ? "on" : ""} onClick={() => { setTile(null); setView(v); }}>{l}</button>
           ))}
         </div>
@@ -120,7 +121,7 @@ export function Shipping({ me }: { me: Me }) {
           <button className="btn" type="submit">{t("Search")}</button>
         </form>
       </div>
-      {waitingOn ? <WaitingOrders edit={edit} /> : <ShipmentTable rows={data?.shipments ?? null} empty={query ? t("No shipments match.") : t("Nothing here. New shipments and expected deliveries show up here.")} />}
+      {waitingOn ? <WaitingOrders edit={edit} /> : <ShipmentTable byDay={weekOn} rows={data?.shipments ?? null} empty={query ? t("No shipments match.") : weekOn ? t("Nothing is planned for the next seven days.") : t("Nothing here. New shipments and expected deliveries show up here.")} />}
     </>
   );
 }
@@ -153,7 +154,28 @@ function WaitingOrders({ edit }: { edit: boolean }) {
   );
 }
 
-export function ShipmentTable({ rows, empty }: { rows: any[] | null; empty: string }) {
+/** The local day n days from today, as YYYY-MM-DD. */
+function dayPlus(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function ShipmentTable({ rows, empty, byDay }: { rows: any[] | null; empty: string; byDay?: boolean }) {
+  // This week: one heading per planned day, late ones first under their own heading.
+  const dayHead = (s: any, i: number) => {
+    if (!byDay || !rows) return null;
+    const key = (x: any) => (x.planned_date < today() ? "late" : x.planned_date);
+    if (i > 0 && key(rows[i - 1]) === key(s)) return null;
+    const k = key(s);
+    const n = rows.filter((x) => key(x) === k).length;
+    return (
+      <tr key={`day-${k}`} className="ship-day"><th colSpan={5} scope="colgroup">
+        {k === "late" ? t("Late") : k === today() ? `${t("Today")} · ${fmtDate(k)}` : fmtDate(k)}
+        <span className="muted"> · {n}</span>
+      </th></tr>
+    );
+  };
   return (
     <div className="panel tbl">
       {rows && !rows.length && <Empty>{empty}</Empty>}
@@ -161,15 +183,16 @@ export function ShipmentTable({ rows, empty }: { rows: any[] | null; empty: stri
         <table className="ships">
           <thead><tr><th>{t("Shipment")}</th><th>{t("Customer or supplier")}</th><th>{t("Carrier and tracking")}</th><th>{t("Date")}</th><th>{t("Status")}</th></tr></thead>
           <tbody>
-            {rows.map((s) => (
-              <tr key={s.id}>
+            {rows.map((s, i) => (<Fragment key={s.id}>
+              {dayHead(s, i)}
+              <tr>
                 <td className="mono"><Link to={`/shipping/${s.id}`}>{s.number}</Link><div className="muted small1">{s.direction === "out" ? "↑ " : "↓ "}{t(KIND_LABEL[s.kind] ?? s.kind)}{s.rma_number ? ` · ${s.rma_number}` : ""}</div></td>
                 <td>{s.party}{(s.machine || s.reference) && <div className="muted small1">{[s.machine, s.reference].filter(Boolean).join(" · ")}</div>}</td>
                 <td>{s.carrier ? <div className="small1">{s.carrier === "other" ? s.carrier_other ?? t("Other") : t(carrierName(s.carrier))}</div> : null}<Tracking links={s.trackingLinks ?? []} compact /></td>
                 <td className="small1">{s.done_date ? fmtDate(s.done_date) : s.shipped_date ? fmtDate(s.shipped_date) : s.planned_date ? <>{fmtDate(s.planned_date)}{s.planned_date < today() && <div className="muted">{t("Planned")}</div>}</> : <span className="muted">–</span>}</td>
                 <td><ShipStatus status={s.status} />{s.problem && <div><span className="pill p-acc">{t(PROBLEM_LABEL[s.problem as keyof typeof PROBLEM_LABEL] ?? s.problem)}</span></div>}{s.kind === "samples" && !s.sample_done && s.sample_due && s.sample_due <= today() && <div><span className="pill p-acc">{t("Samples due")}</span></div>}{s.rma_number && s.return_outcome && <div className="muted small1">{t(RETURN_OUTCOME_LABEL[s.return_outcome as keyof typeof RETURN_OUTCOME_LABEL])}</div>}{s.pieces > 0 && <div className="muted small1">{pieces(s.pieces)}</div>}</td>
               </tr>
-            ))}
+            </Fragment>))}
           </tbody>
         </table>
       )}

@@ -129,7 +129,9 @@ inventory.get("/part/:code", async (c) => {
       ).bind(pc).all<Row>()).results
     : [];
   const name = await db.prepare("SELECT name_en FROM catalog_parts WHERE code = ?").bind(pc).first<{ name_en: string }>().catch(() => null);
-  return c.json({ item: shape(i, side, has(u, "inventory.prices")), levels: levels!.results, moves: moves!.results, holding, catalogName: name?.name_en || null });
+  // Scrap total: everything ever taken out as Scrapped, so it stays visible after the history scrolls on.
+  const scrap = await db.prepare("SELECT COALESCE(-SUM(delta), 0) AS n FROM stock_moves WHERE part_code = ? AND type = 'issue' AND reason = 'Scrapped'").bind(pc).first<{ n: number }>();
+  return c.json({ item: shape(i, side, has(u, "inventory.prices")), levels: levels!.results, moves: moves!.results, holding, catalogName: name?.name_en || null, scrapped: scrap?.n ?? 0 });
 });
 
 /**

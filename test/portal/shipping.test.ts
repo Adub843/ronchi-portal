@@ -344,4 +344,20 @@ describe("customer returns and samples", () => {
     expect((await m.json(`/api/shipping/${r.data.id}`, { method: "PATCH", body: { revision: 1, sample_done: "disposed" } })).status).toBe(200);
     expect((await m.json(`/api/shipping/${r.data.id}`)).data.shipment).toMatchObject({ sample_location: "Rack 3, bin C", sample_done: "disposed" });
   });
+
+  it("this week lists open work planned up to the end day, late ones included, and nothing later or undated", async () => {
+    const m = await person("scheduling");
+    const mk = async (body: Record<string, unknown>) => (await m.json("/api/shipping", { body })).data.id as string;
+    const late = await mk(outgoing({ party: "Week Late", planned_date: "2031-03-01" }));
+    const inWeek = await mk(incoming({ party: "Week In", planned_date: "2031-03-08" }));
+    const after = await mk(outgoing({ party: "Week After", planned_date: "2031-03-12" }));
+    const undated = await mk(outgoing({ party: "Week Undated", planned_date: null }));
+    const r = await m.json("/api/shipping?view=week&until=2031-03-10&q=Week");
+    const ids = r.data.shipments.map((x: any) => x.id);
+    expect(ids).toEqual([late, inWeek]);
+    expect(ids).not.toContain(after);
+    expect(ids).not.toContain(undated);
+    expect((await m.fetch("/api/shipping?view=week")).status).toBe(400);
+    expect((await m.fetch("/api/shipping?view=week&until=soon")).status).toBe(400);
+  });
 });

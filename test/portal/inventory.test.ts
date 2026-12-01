@@ -206,6 +206,18 @@ describe("inventory", () => {
     expect((await item(meagan, "KIT-A")).item.on_hand).toBe(10);
   });
 
+  it("scrap and return to stock are their own reasons, and the scrap total stays on the part", async () => {
+    const meagan = await person("scheduling");
+    await meagan.json("/api/inventory/import", { body: { rows: [{ part_code: "INV-SCRAP1", location: "SCRAP-R", qty: 10 }] } });
+    expect((await meagan.json("/api/inventory/move", { body: { type: "issue", part_code: "INV-SCRAP1", location: "SCRAP-R", qty: 3, reason: "Scrapped", note: "Bent" } })).status).toBe(200);
+    expect((await meagan.json("/api/inventory/move", { body: { type: "issue", part_code: "INV-SCRAP1", location: "SCRAP-R", qty: 1, reason: "Scrapped" } })).status).toBe(200);
+    expect((await meagan.json("/api/inventory/move", { body: { type: "receive", part_code: "INV-SCRAP1", location: "SCRAP-R", qty: 2, reason: "Returned to stock", note: "Unused on job" } })).status).toBe(200);
+    const p = await item(meagan, "INV-SCRAP1");
+    expect(p.item.on_hand).toBe(8);
+    expect(p.scrapped).toBe(4);
+    expect(p.moves.slice(0, 3).map((m: any) => [m.type, m.reason, m.delta])).toEqual([["receive", "Returned to stock", 2], ["issue", "Scrapped", -1], ["issue", "Scrapped", -3]]);
+  });
+
   it("counts a shelf: what differs is corrected as Counted, what was not counted is left alone", async () => {
     const meagan = await person("scheduling");
     await meagan.json("/api/inventory/import", { body: { rows: [

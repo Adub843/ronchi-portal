@@ -20,6 +20,8 @@ export const MOVE_LABELS: Record<MoveType, string> = {
 /** Why a count was corrected. A reason is required, as in the stock tools the research looked at. */
 export const ADJUST_REASONS = ["Counted", "Damaged", "Lost", "Found", "Wrong part number", "Used on a job, not recorded", "Other"] as const;
 /** Why stock was taken out by hand. */
+/** Why stock was put back by hand: a part that came back unused from a job, a customer or a kit. */
+export const RETURN_REASON = "Returned to stock";
 export const ISSUE_REASONS = ["Parts order", "Field service job", "Warranty", "Sample", "Returned to supplier", "Scrapped", "Other"] as const;
 
 export const ITEM_FIELDS = ["description", "bin", "reorder_point", "reorder_qty", "unit_cost", "notes", "active"] as const;

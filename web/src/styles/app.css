@@ -893,3 +893,6 @@ nav.side .menu-pop{min-width:200px}
 .rc-tab .row{display:flex;gap:6px}.rc-tab .row input{flex:1;min-width:0}
 .rc-file{display:grid;gap:2px}.rc-file progress{width:100%}.rc-file.failed span{color:var(--accent)}
 @media (max-width:900px){.rc-body{grid-template-columns:1fr}.rc-stage{height:56vh;min-height:260px}}
+
+/* Shipping, This week: one heading row per planned day. */
+table.ships tr.ship-day th { text-align: left; padding-top: 14px; font-weight: 600; text-transform: none; letter-spacing: 0; font-size: inherit; color: var(--ink); background: transparent; border-bottom: 1px solid var(--line, #d9d9d9); }
