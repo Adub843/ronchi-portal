@@ -21,6 +21,7 @@ export const NOTICES_EVENT = "ronchi:notices";
 export function noticeText(n: Notice): string {
   if (n.kind === "job_assigned") return t("You were put on job {job} for {customer}.", { job: n.detail.job ?? "", customer: n.detail.customer ?? "" });
   if (n.kind === "order_status") return t("Parts order {number} for {customer} is now: {status}.", { number: n.detail.number ?? "", customer: n.detail.customer ?? "", status: t(PO_STATUS[n.detail.status as keyof typeof PO_STATUS] ?? String(n.detail.status ?? "")) });
+  if (n.kind === "quote_request") return t("{from} sent quote request {number} ({parts} parts).", { from: n.detail.from ?? "", number: n.detail.number ?? "", parts: n.detail.parts ?? 0 });
   return t("Something of yours changed.");
 }
 

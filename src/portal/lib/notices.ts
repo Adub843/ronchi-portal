@@ -3,7 +3,7 @@
 import { randomId } from "../../shared/crypto";
 import { now } from "./db";
 
-export type NoticeKind = "job_assigned" | "order_status";
+export type NoticeKind = "job_assigned" | "order_status" | "quote_request";
 
 export async function notify(db: D1Database, userIds: (string | null | undefined)[], n: { kind: NoticeKind; detail: Record<string, string | number | null>; link: string; by?: string }): Promise<void> {
   const to = [...new Set(userIds.filter((x): x is string => !!x && x !== n.by))];

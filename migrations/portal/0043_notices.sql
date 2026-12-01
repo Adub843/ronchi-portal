@@ -5,7 +5,7 @@ CREATE TABLE notices (
   id         TEXT PRIMARY KEY,
   user_id    TEXT NOT NULL REFERENCES users(id),
   at         TEXT NOT NULL,
-  kind       TEXT NOT NULL,          -- job_assigned | order_status
+  kind       TEXT NOT NULL,          -- job_assigned | order_status | quote_request
   detail     TEXT NOT NULL,          -- JSON with the names and numbers the line needs (never money)
   link       TEXT NOT NULL,          -- the page it opens, e.g. /jobs/<id>
   read_at    TEXT
