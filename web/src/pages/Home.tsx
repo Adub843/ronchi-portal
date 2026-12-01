@@ -1,6 +1,6 @@
 import { api, can, type Me } from "../api";
 import { NOTICES_EVENT, noticeText, type Notice, type Unread } from "../components/Alerts";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { fmtTime } from "../api";
 import { navigate } from "../router";
 import { Link, PageHead, useLoad } from "../components/ui";
@@ -32,6 +32,7 @@ export function Home({ me, unread }: { me: Me; unread: Unread }) {
   return (
     <>
       <PageHead title={`${greet}, ${me.name.split(" ")[0]}`} sub={t("Ronchi America control hub")} tip="home.head" />
+      <FindAnything />
       <QuickLinks me={me} />
       {!!notices.data?.notices.length && (
         <section className="panel stack" aria-labelledby="fy-h">
@@ -131,5 +132,40 @@ export function Home({ me, unread }: { me: Me; unread: Unread }) {
         </Link>
       </div>
     </>
+  );
+}
+
+const KIND: Record<string, string> = { machine: "Machine", job: "Job", parts_order: "Parts order", change_part: "Change parts", machine_deal: "Machine sale", shipment: "Shipment", stock: "Stock part", article: "Article" };
+
+/** One box that finds a machine, customer, order, job, shipment, part or article. */
+function FindAnything() {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<{ kind: string; label: string; sub: string | null; to: string }[] | null>(null);
+  useEffect(() => {
+    const text = q.trim();
+    if (text.length < 2) { setHits(null); return; }
+    let stale = false;
+    // Wait for a pause in the typing, so one search goes out, not one per letter.
+    const timer = window.setTimeout(() => {
+      api(`/search?q=${encodeURIComponent(text)}`).then((r) => { if (!stale) setHits(r.hits); }).catch(() => { if (!stale) setHits([]); });
+    }, 350);
+    return () => { stale = true; window.clearTimeout(timer); };
+  }, [q]);
+  return (
+    <div className="find-any">
+      <input className="panel" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Find a machine, customer, order, job, shipment, part or article")} aria-label={t("Search the whole portal")} />
+      {hits && (
+        <div className="panel find-hits" role="list" aria-live="polite">
+          {!hits.length && <span className="muted">{t("Nothing found for that.")}</span>}
+          {hits.map((h) => (
+            <Link key={h.to} to={h.to} className="find-hit">
+              <span className="pill p-info">{t(KIND[h.kind] ?? h.kind)}</span>
+              <b className="mono">{h.label}</b>
+              {h.sub && <span className="muted">{h.sub}</span>}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

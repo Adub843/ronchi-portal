@@ -29,6 +29,7 @@ import { partsOrders } from "./routes/parts-orders";
 import { files } from "./routes/files";
 import { inventory } from "./routes/inventory";
 import { home } from "./routes/home";
+import { search } from "./routes/search";
 import { notices } from "./routes/notices";
 import { jobs } from "./routes/jobs";
 import { switches } from "./routes/switches";
@@ -109,6 +110,7 @@ app.route("/api/software", software);
 app.route("/api/shipping", shipping);
 app.route("/api/inventory", inventory);
 app.route("/api/home", home);
+app.route("/api/search", search);
 app.route("/api/notices", notices);
 app.route("/api/workbook", workbook);
 
