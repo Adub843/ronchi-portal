@@ -527,6 +527,7 @@ function route(method: string, path: string, q: URLSearchParams, body: any): unk
   if (path === "/alarms") return { results: [], machines: [] };
   if (path === "/howtos/stats") return { machines: 0, howtos: 0, topics: 0 };
   if (path === "/howtos") return { results: [], machines: [] };
+  if (path === "/training/machines") return { machines: [] };
   if (path === "/parts-quotes" && method === "GET") return { quotes: [] };
   if (seg[0] === "parts-quotes") throw new Fail(400, "Parts quotes need the real portal; they aren't part of this preview.");
   if (seg[0] === "catalog" || seg[0] === "customers" || seg[0] === "quotes") throw new Fail(400, "The parts catalog needs the real portal; it isn't part of this preview.");

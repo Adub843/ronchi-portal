@@ -9,7 +9,7 @@ import { Empty, ErrorNote, Link, useLoad } from "../components/ui";
 interface Hit { id: string; title: string; area: string; skills: string | null; pages: number | null; machines: number; serial: string }
 interface One { id: string; serial: string; machineId: string | null; title: string; area: string; skills: string | null; pages: number[]; lang: string | null; also: { id: string; serial: string }[] }
 
-function Detail({ id, onOther, fixed }: { id: string; onOther: (id: string) => void; fixed: boolean }) {
+export function HowToPages({ id, onOther, fixed }: { id: string; onOther: (id: string) => void; fixed: boolean }) {
   const { data, error } = useLoad(() => api(`/howtos/${id}`), [id]);
   const h: One | null = data ?? null;
   return (
@@ -92,7 +92,7 @@ export function HowToFinder({ machine }: { machine?: string }) {
                     {!on && <td>{h.machines}</td>}
                     <td><button type="button" className="btn small" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : h.id)}>{isOpen ? t("Close") : t("Open")}</button></td>
                   </tr>,
-                  isOpen && <tr key={`${h.id}:d`} className="al-open"><td colSpan={on ? 4 : 5}><Detail id={swap[h.id] ?? h.id} fixed={!!on} onOther={(other) => setSwap({ ...swap, [h.id]: other })} /></td></tr>,
+                  isOpen && <tr key={`${h.id}:d`} className="al-open"><td colSpan={on ? 4 : 5}><HowToPages id={swap[h.id] ?? h.id} fixed={!!on} onOther={(other) => setSwap({ ...swap, [h.id]: other })} /></td></tr>,
                 ];
               })}
             </tbody>

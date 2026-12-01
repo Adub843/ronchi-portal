@@ -399,6 +399,18 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
+    id: "machine-training", area: "kb", needs: ["kb.view"],
+    title: T("Take a machine's training course", "Hacer el curso de formación de una máquina", "Seguire il corso di formazione di una macchina"),
+    summary: T("An operator course and a maintenance course for each machine, built from its manual, with a check and a sign-off sheet.", "Un curso de operador y uno de mantenimiento para cada máquina, creados a partir de su manual, con una prueba y una hoja de firma.", "Un corso operatore e uno di manutenzione per ogni macchina, costruiti dal suo manuale, con una verifica e un foglio di firma."),
+    steps: [
+      T("Open Knowledge base, press the Training tab and choose the machine.", "Abra Base de conocimientos, pulse la pestaña Formación y elija la máquina.", "Apri Base di conoscenza, premi la scheda Formazione e scegli la macchina."),
+      T("Press Start on the Operator course or the Maintenance course.", "Pulse Empezar en el curso de operador o en el de mantenimiento.", "Premi Inizia sul corso operatore o sul corso di manutenzione."),
+      T("Open each lesson to read the manual pages, then tick Read.", "Abra cada lección para leer las páginas del manual y marque Leído.", "Apri ogni lezione per leggere le pagine del manuale, poi spunta Letto."),
+      T("Press Take the check and answer the questions about the machine's alarms. You can try again with new questions.", "Pulse Hacer la prueba y responda las preguntas sobre las alarmas de la máquina. Puede intentarlo de nuevo con preguntas nuevas.", "Premi Fai la verifica e rispondi alle domande sugli allarmi della macchina. Puoi riprovare con nuove domande."),
+      T("Press Sign-off sheet to print the record for the trainee and the trainer to sign.", "Pulse Hoja de firma para imprimir el registro que firman el alumno y el formador.", "Premi Foglio di firma per stampare il registro che firmano allievo e formatore."),
+    ],
+  },
+  {
     id: "quick-note", area: "kb", needs: ["kb.view", "kb.write"],
     title: T("Add a quick note from the field", "Agregar una nota rápida desde campo", "Aggiungere una nota rapida dal campo"),
     summary: T("A short Issue and Fix, so the next field service engineer who hits it finds the answer.", "Un Problema y una Solución breves, para que el próximo ingeniero de servicio de campo que lo encuentre tenga la respuesta.", "Un breve Problema e Soluzione, perché il prossimo ingegnere di assistenza sul campo che lo incontra trovi la risposta."),
