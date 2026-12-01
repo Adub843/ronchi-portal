@@ -9,6 +9,9 @@ export function Home({ me, unread }: { me: Me; unread: Unread }) {
   const boards = useLoad(() => (can(me, "boards.use") ? api("/boards") : Promise.resolve({ boards: [] })));
   const orders = useLoad(() => (can(me, "orders.view") ? api("/change-parts") : Promise.resolve(null)));
   const sales = useLoad(() => (can(me, "cpsales.view") ? api("/change-parts/sales") : Promise.resolve(null)));
+  const sees = ["jobs.view", "partsorders.view", "machinesales.view", "shipping.view", "inventory.view"].some((p) => can(me, p));
+  const counts = useLoad<{ counts: Record<string, number> }>(() => (sees ? api("/home/counts") : Promise.resolve({ counts: {} })));
+  const num = (k: string) => counts.data?.counts[k] ?? "–";
   const hour = new Date().getHours();
   useRoleNames();
   const greet = hour < 12 ? t("Good morning") : hour < 18 ? t("Good afternoon") : t("Good evening");
@@ -52,6 +55,44 @@ export function Home({ me, unread }: { me: Me; unread: Unread }) {
             {can(me, "cpsales.view") && <span className="stat"><span className="n">{sales.data ? sales.data.sales.filter((o: any) => o.open).length : "–"}</span><span className="l">{t("Open sales")}</span></span>}
             {can(me, "orders.view") && <span className="stat"><span className="n">{orders.data ? orders.data.orders.filter((o: any) => o.open && o.status !== "Folder only").length : "–"}</span><span className="l">{t("Open jobs")}</span></span>}
             <span className="muted">{t("Every change-part job, from the first request to shipped.")}</span>
+          </Link>
+        )}
+        {can(me, "jobs.view") && (
+          <Link to="/jobs" className="panel tile">
+            <h2>{t("Jobs")}</h2>
+            <span className="stat"><span className="n">{num("jobs")}</span><span className="l">{t("Upcoming")}</span></span>
+            <span className="stat"><span className="n">{num("myJobs")}</span><span className="l">{t("Mine")}</span></span>
+            <span className="muted">{t("Field service jobs: who goes where, and when.")}</span>
+          </Link>
+        )}
+        {can(me, "partsorders.view") && (
+          <Link to="/parts-orders" className="panel tile">
+            <h2>{t("Parts orders")}</h2>
+            <span className="stat"><span className="n">{num("partsOrders")}</span><span className="l">{t("Open")}</span></span>
+            <span className="muted">{t("Spare parts orders from the first inquiry to the invoice.")}</span>
+          </Link>
+        )}
+        {can(me, "machinesales.view") && (
+          <Link to="/machine-sales" className="panel tile">
+            <h2>{t("Machine sales")}</h2>
+            <span className="stat"><span className="n">{num("machineDeals")}</span><span className="l">{t("Open deals")}</span></span>
+            <span className="muted">{t("Every machine deal, from lead to paid.")}</span>
+          </Link>
+        )}
+        {can(me, "shipping.view") && (
+          <Link to="/shipping" className="panel tile">
+            <h2>{t("Shipping and receiving")}</h2>
+            <span className="stat"><span className="n">{num("shipOut")}</span><span className="l">{t("Going out")}</span></span>
+            <span className="stat"><span className="n">{num("shipIn")}</span><span className="l">{t("Coming in")}</span></span>
+            <span className="muted">{t("What is being packed, on the way and expected.")}</span>
+          </Link>
+        )}
+        {can(me, "inventory.view") && (
+          <Link to="/inventory" className="panel tile">
+            <h2>{t("Inventory")}</h2>
+            <span className="stat"><span className="n">{num("stockParts")}</span><span className="l">{t("Parts")}</span></span>
+            <span className="stat"><span className="n">{num("stockLow")}</span><span className="l">{t("At or below reorder point")}</span></span>
+            <span className="muted">{t("What is on the shelves and what is running low.")}</span>
           </Link>
         )}
         <Link to="/learn" className="panel tile">

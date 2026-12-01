@@ -16,7 +16,7 @@ nav.side a[aria-current="page"]{background:var(--solid);color:var(--ink);box-sha
 nav.side a[aria-current="page"]::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:7px;vertical-align:middle;transform:translateY(-1px)}
 
 .pagehead{align-items:flex-end}
-.err{background:var(--accent-soft);color:var(--accent);padding:8px 12px;border-radius:6px;margin:0;font-weight:500}
+.err{background:var(--accent-soft);color:var(--accent-text);padding:8px 12px;border-radius:6px;margin:0;font-weight:500}
 .empty{color:var(--muted);margin:6px 0}
 .toast[hidden]{display:none}
 .stack{display:flex;flex-direction:column;gap:12px}
@@ -126,7 +126,7 @@ a.btn{text-decoration:none;display:inline-block}
 }
 
 /* ── Chats, files, alerts and menus (2026-11-24) ── */
-.avatar.person{background:var(--accent-soft);color:var(--accent)}
+.avatar.person{background:var(--accent-soft);color:var(--accent-text)}
 .avatar.sm{width:32px;height:32px;font-size:12px}
 .iconbtn{flex:none;display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;border:0;background:transparent;color:var(--muted);cursor:pointer;text-decoration:none}
 .iconbtn:hover,.iconbtn[aria-expanded="true"]{background:var(--bg);color:var(--ink)}
@@ -896,3 +896,5 @@ nav.side .menu-pop{min-width:200px}
 
 /* Shipping, This week: one heading row per planned day. */
 table.ships tr.ship-day th { text-align: left; padding-top: 14px; font-weight: 600; text-transform: none; letter-spacing: 0; font-size: inherit; color: var(--ink); background: transparent; border-bottom: 1px solid var(--line, #d9d9d9); }
+
+.sw-find{width:100%;max-width:420px;padding:8px 12px;font:inherit;margin-bottom:12px}

@@ -287,6 +287,8 @@ users.post("/:id/reset-password", async (c) => {
   const id = c.req.param("id");
   const target = await c.env.DB.prepare("SELECT id, name, status, removed_at FROM users WHERE id = ?").bind(id).first<{ id: string; name: string; status: string; removed_at: string | null }>();
   if (!target) fail(404, "Not found.");
+  // Resetting your own login signs you out with only the first-sign-in window to get back in.
+  if (id === admin.id) fail(400, "You can't reset your own password here. Change it from your own account, or ask another admin.");
   if (target.removed_at || target.status !== "active") fail(409, "This login is switched off. Switch it on first.");
   if (id !== admin.id && !admin.owner && (await isOwnerId(c.env.DB, id))) fail(403, "Only the portal owner can change the owner's login.");
   const until = addSeconds(now(), getSettings().people.inviteHours * 3600);
