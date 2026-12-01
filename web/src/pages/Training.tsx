@@ -133,7 +133,7 @@ const AREAS: { title: string; lines: string[]; applies: (machine: string, model:
   },
   {
     title: "Capping area",
-    lines: ["Grip open and close position"],
+    lines: ["Grippers open and close position", "Fingers open and close position"],
     applies: (machine, model) => /(TP|MB)$/i.test(machine) || /capper|sirio|tappatrice|monoblock/i.test(model ?? ""),
   },
 ];
