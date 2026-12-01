@@ -128,7 +128,7 @@ export function MachineSales({ me, tab }: { me: Me; tab?: string }) {
         <div className="panel tbl">
           {!shown.length && <Empty>{t("No deals match.")}</Empty>}
           {!!shown.length && (
-            <table className="cp-table">
+            <table className="cp-table phone-cards">
               <thead><tr><th>{t("Deal")}</th><th>{t("Customer")}</th><th>{t("Machine")}</th><th>{t("Stage")}</th>{prices && <th className="num">{t("Value")}</th>}<th>{view === "orders" ? t("Target ship date") : t("Expected PO month")}</th>{view === "orders" && <th>{t("Next date or payment")}</th>}<th>{t("Salesperson")}</th><th>{t("Next step")}</th></tr></thead>
               <tbody>
                 {shown.map((d) => (

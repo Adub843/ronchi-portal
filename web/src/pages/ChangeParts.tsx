@@ -152,7 +152,7 @@ function OrderList({ me }: { me: Me }) {
         {data && !all.length && <Empty>{edit ? t("No orders yet. Add one, or import the master sheet as a CSV file.") : t("No orders yet.")}</Empty>}
         {data && !!all.length && !shown.length && <Empty>{t("No orders match.")}</Empty>}
         {!!shown.length && (
-          <table className="cp-table">
+          <table className="cp-table phone-cards">
             <thead>
               <tr><th>{label("customer")}</th><th>{label("machine")}</th><th>{label("part")}</th><th>{label("status")}</th><th>{label("salesperson")}</th><th>{label("aa")}</th><th>{label("ship_date")}</th></tr>
             </thead>

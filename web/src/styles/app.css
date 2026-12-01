@@ -898,3 +898,14 @@ nav.side .menu-pop{min-width:200px}
 table.ships tr.ship-day th { text-align: left; padding-top: 14px; font-weight: 600; text-transform: none; letter-spacing: 0; font-size: inherit; color: var(--ink); background: transparent; border-bottom: 1px solid var(--line, #d9d9d9); }
 
 .sw-find{width:100%;max-width:420px;padding:8px 12px;font:inherit;margin-bottom:12px}
+
+/* Long lists on a phone (portal check, item 9): each row becomes a card, status at the top right. */
+@media screen and (max-width:700px){
+  table.phone-cards,table.phone-cards tbody{display:block;width:100%}
+  table.phone-cards thead{display:none}
+  table.phone-cards tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 4px;border-bottom:1px solid var(--line)}
+  table.phone-cards td{display:block;padding:0;border:0;grid-column:1/-1;font-size:14px;color:var(--muted);text-align:left;min-width:0;overflow-wrap:anywhere}
+  table.phone-cards td:first-child{grid-column:1;grid-row:1;font-weight:600;font-size:16px;color:var(--ink)}
+  table.phone-cards td:nth-child(4){grid-column:2;grid-row:1;justify-self:end;white-space:nowrap}
+  table.phone-cards td:nth-child(2),table.phone-cards td:nth-child(3){color:var(--ink)}
+}
