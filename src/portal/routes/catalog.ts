@@ -92,8 +92,11 @@ function cleanRows(v: unknown, where: string) {
   if (!Array.isArray(v)) return [];
   if (v.length > MAX_ROWS) fail(400, `Too many rows on ${where}.`);
   return (v as Record<string, unknown>[]).map((r, i) => {
-    const code = cleanPartCode(r?.code);
-    if (!code) fail(400, `"${String(r?.code ?? "").slice(0, 30)}" on ${where} isn't a Ronchi part code.`);
+    // A row from the oldest manuals has no part number, only an item number and a name (code '').
+    const blank = r?.code === "" || r?.code === null || r?.code === undefined;
+    const numberless = blank && !!str(r?.pos, 10) && !!(str(r?.nameEn, 300) || str(r?.nameIt, 300));
+    const code = numberless ? "" : cleanPartCode(r?.code);
+    if (code === null) fail(400, blank ? `A row on ${where} has no part number. Give it an item number and a name, or a part number.` : `"${String(r?.code ?? "").slice(0, 30)}" on ${where} isn't a Ronchi part code.`);
     return {
       id: typeof r.id === "string" && ID.test(r.id) ? r.id : randomId(),
       pos: str(r.pos, 10) ?? "",
@@ -107,6 +110,12 @@ function cleanRows(v: unknown, where: string) {
       nameEn: str(r.nameEn, 300),
     };
   });
+}
+
+/** One parts row. A row without a part number keeps its names on the row itself. */
+function insertRow(db: Db, sheetId: string, r: ReturnType<typeof cleanRows>[number]) {
+  return db.prepare("INSERT INTO catalog_rows (id, sheet_id, pos, code, qty, unit, hotspots, sort, name_en, name_it) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    .bind(r.id, sheetId, r.pos, r.code, r.qty, r.unit, r.hotspots, r.sort, r.code ? null : r.nameEn, r.code ? null : r.nameIt);
 }
 
 /** Save part names read from a manual. A name typed by staff is kept unless the manual has one. */
@@ -239,8 +248,8 @@ export async function importManual(env: AppEnv["Bindings"], m: { id: string }, b
        VALUES (?,?,?,?,?,?,?,?,?, 'manual', ?,?,?,?)`,
     ).bind(s.id, m.id, parentId === s.id ? null : parentId, s.section, s.grp, s.code, s.rev, s.title, s.titleIt, s.page, sort, t, t));
     for (const r of s.rows) {
-      stmts.push(db.prepare("INSERT INTO catalog_rows (id, sheet_id, pos, code, qty, unit, hotspots, sort) VALUES (?,?,?,?,?,?,?,?)")
-        .bind(r.id, s.id, r.pos, r.code, r.qty, r.unit, r.hotspots, r.sort));
+      stmts.push(insertRow(db, s.id, r));
+      if (!r.code) continue;
       const known = parts.get(r.code);
       if (!known || (!known.nameEn && r.nameEn)) parts.set(r.code, { code: r.code, rev: r.rev, nameEn: r.nameEn, nameIt: r.nameIt });
     }
@@ -286,7 +295,7 @@ catalog.get("/sheets/:id", async (c) => {
   const s = await sheetById(db, c.req.param("id"));
   const m = await machineById(db, s.machine_id);
   const { results: rows } = await db.prepare(
-    `SELECT r.id, r.pos, r.code, r.qty, r.unit, r.hotspots, p.rev, p.name_en, p.name_it, p.maker, p.maker_pn, p.wear,
+    `SELECT r.id, r.pos, r.code, r.qty, r.unit, r.hotspots, p.rev, COALESCE(p.name_en, r.name_en) AS name_en, COALESCE(p.name_it, r.name_it) AS name_it, p.maker, p.maker_pn, p.wear,
             (SELECT id FROM catalog_sheets c WHERE c.machine_id = ? AND c.code = r.code AND c.id <> r.sheet_id LIMIT 1) AS sub_sheet,
             (SELECT COUNT(*) FROM catalog_notes n WHERE n.code = r.code AND n.deleted_at IS NULL) AS notes
        FROM catalog_rows r LEFT JOIN catalog_parts p ON p.code = r.code WHERE r.sheet_id = ? ORDER BY r.sort`,
@@ -385,7 +394,8 @@ catalog.put("/sheets/:id/rows", async (c) => {
   const t = now();
   const stmts = [db.prepare("DELETE FROM catalog_rows WHERE sheet_id = ?").bind(s.id)];
   for (const r of rows) {
-    stmts.push(db.prepare("INSERT INTO catalog_rows (id, sheet_id, pos, code, qty, unit, hotspots, sort) VALUES (?,?,?,?,?,?,?,?)").bind(r.id, s.id, r.pos, r.code, r.qty, r.unit, r.hotspots, r.sort));
+    stmts.push(insertRow(db, s.id, r));
+    if (!r.code) continue;
     if (r.nameEn || r.nameIt) stmts.push(upsertPart(db, r, t));
     else stmts.push(db.prepare("INSERT OR IGNORE INTO catalog_parts (code, updated_at) VALUES (?,?)").bind(r.code, t));
   }
@@ -504,14 +514,15 @@ catalog.get("/search", async (c) => {
   if (q.length < 2) return c.json({ results: [] });
   const like = `%${q.replace(/[%_\\]/g, (m) => "\\" + m)}%`;
   const { results } = await c.env.DB.prepare(
-    `SELECT r.code, p.name_en, p.name_it, s.id AS sheet_id, s.title AS sheet_title, m.serial, m.id AS machine_id, r.pos, r.qty
+    `SELECT r.code, COALESCE(p.name_en, r.name_en) AS name_en, COALESCE(p.name_it, r.name_it) AS name_it, s.id AS sheet_id, s.title AS sheet_title, m.serial, m.id AS machine_id, r.pos, r.qty
        FROM catalog_rows r
        JOIN catalog_sheets s ON s.id = r.sheet_id
        JOIN machines m ON m.id = s.machine_id
        LEFT JOIN catalog_parts p ON p.code = r.code
       WHERE r.code LIKE ? ESCAPE '\\' OR p.name_en LIKE ? ESCAPE '\\' OR p.name_it LIKE ? ESCAPE '\\' OR p.maker_pn LIKE ? ESCAPE '\\'
-      ORDER BY (r.code = ?) DESC, r.code, m.serial LIMIT 300`,
-  ).bind(like, like, like, like, q.toUpperCase()).all();
+         OR r.name_en LIKE ? ESCAPE '\\' OR r.name_it LIKE ? ESCAPE '\\'
+      ORDER BY (r.code = ?) DESC, r.code = '', r.code, m.serial LIMIT 300`,
+  ).bind(like, like, like, like, like, like, q.toUpperCase()).all();
   // Machines too: a machine number, model or customer finds the machine even before it has a catalog.
   const { results: machines } = await c.env.DB.prepare(
     `SELECT m.id, m.serial, m.model, m.customer, m.site, (SELECT COUNT(*) FROM catalog_sheets s WHERE s.machine_id = m.id) AS sheets
@@ -604,7 +615,7 @@ catalog.post("/machines/:id/publish", async (c) => {
   const { results: sheets } = await db.prepare("SELECT * FROM catalog_sheets WHERE machine_id = ? ORDER BY sort").bind(m.id).all<SheetRec>();
   if (!sheets.length) fail(400, "This machine has no catalog yet. Import its manual first.");
   const { results: rows } = await db.prepare(
-    `SELECT r.sheet_id, r.id, r.pos, r.code, r.qty, r.unit, r.hotspots FROM catalog_rows r JOIN catalog_sheets s ON s.id = r.sheet_id WHERE s.machine_id = ? ORDER BY r.sort`,
+    `SELECT r.sheet_id, r.id, r.pos, r.code, r.qty, r.unit, r.hotspots FROM catalog_rows r JOIN catalog_sheets s ON s.id = r.sheet_id WHERE s.machine_id = ? AND r.code <> '' ORDER BY r.sort`,
   ).bind(m.id).all<{ sheet_id: string; id: string; pos: string; code: string; qty: number | null; unit: string | null; hotspots: string | null }>();
   const codes = [...new Set([...rows.map((r) => r.code), ...sheets.map((s) => s.code).filter((v): v is string => !!v)])];
   const parts: { code: string; rev: string | null; name_en: string; name_it: string; maker: string | null; maker_pn: string | null; wear: number }[] = [];

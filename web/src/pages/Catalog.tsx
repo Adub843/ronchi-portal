@@ -101,12 +101,12 @@ function CatalogHome({ me, customer }: { me: Me; customer?: string }) {
               <tbody>
                 {found.data.results.map((r: any, i: number) => (
                   <tr key={i}>
-                    <td className="mono"><Link to={`/catalog/p/${r.code}`}>{r.code}</Link></td>
+                    <td className="mono">{r.code ? <Link to={`/catalog/p/${r.code}`}>{r.code}</Link> : "–"}</td>
                     <td>{r.name_en || r.name_it}</td>
                     <td className="mono"><Link to={`/catalog/m/${r.machine_id}`}>{r.serial}</Link></td>
                     <td><Link to={`/catalog/s/${r.sheet_id}`}>{r.sheet_title}</Link> <span className="muted">· {t("Pos.")} {r.pos}</span></td>
                     <td>{r.qty ?? "–"}</td>
-                    <td><AddToQuote part={{ code: r.code, name: r.name_en || r.name_it, machine: r.serial, sheetId: r.sheet_id, sheetTitle: r.sheet_title }} /></td>
+                    <td>{r.code && <AddToQuote part={{ code: r.code, name: r.name_en || r.name_it, machine: r.serial, sheetId: r.sheet_id, sheetTitle: r.sheet_title }} />}</td>
                   </tr>
                 ))}
               </tbody>
@@ -532,16 +532,16 @@ function CatalogSheet({ id, me }: { id: string; me: Me }) {
         version={version}
         fileUrl={(kind) => `/api/catalog/sheets/${enc(id)}/${kind}`}
         onOpenSheet={(sid) => navigate(`/catalog/s/${sid}`)}
-        partLink={(code) => <Link to={`/catalog/p/${code}`}>{code}</Link>}
-        whereUsed={(code) => <Link to={`/catalog/p/${code}`}>{t("Show where this part is used")}</Link>}
+        partLink={(code) => (code ? <Link to={`/catalog/p/${code}`}>{code}</Link> : <span className="muted">{t("No part number")}</span>)}
+        whereUsed={(code) => (code ? <Link to={`/catalog/p/${code}`}>{t("Show where this part is used")}</Link> : null)}
         siblings={siblings}
         subtitle={[s.titleIt, s.page ? t("Manual page {n}", { n: s.page }) : null].filter(Boolean).join(" · ") || undefined}
         extra={(r: any) => (r.notes ? <span className="cv-tag ct-3d" title={t("Staff notes")}>{t("{n} notes", { n: r.notes })}</span> : null)}
-        action={(r) => <AddToQuote part={quotePart(r)} />}
-        menu={(r) => [
+        action={(r) => (r.code ? <AddToQuote part={quotePart(r)} /> : null)}
+        menu={(r) => (r.code ? [
           { label: t("Add to quote"), run: () => void addToQuote(quotePart(r)) },
           { label: t("Show where this part is used"), run: () => navigate(`/catalog/p/${enc(r.code)}`) },
-        ]}
+        ] : [])}
         onPlace={placing ? placeBalloon : undefined}
         tools={editor ? (
           <>
@@ -579,10 +579,11 @@ function SheetEditor({ sheet, rows, machineId, onSaved }: { sheet: any; rows: Ro
     onSaved();
   });
   const saveRows = () => run(t("Saving…"), async () => {
-    for (const r of list) if (!cleanPartCode(r.code)) throw new Error(t("\"{code}\" isn't a Ronchi part number.", { code: r.code }));
+    // A row from the oldest manuals has no part number: an item number and a name are enough.
+    for (const r of list) if (!cleanPartCode(r.code) && !(r.code.trim() === "" && r.pos.trim() && (r.nameEn || r.nameIt))) throw new Error(t("\"{code}\" isn't a Ronchi part number.", { code: r.code }));
     await api(`/catalog/sheets/${enc(sheet.id)}/rows`, {
       method: "PUT",
-      body: { rows: list.map((r) => ({ id: r.id, pos: r.pos, code: r.code, qty: r.qtyText === "" ? null : Number(r.qtyText.replace(",", ".")), unit: r.unit, hotspots: r.hotspots, nameEn: r.nameEn, nameIt: r.nameIt })) },
+      body: { rows: list.map((r) => ({ id: r.id, pos: r.pos, code: r.code.trim(), qty: r.qtyText === "" ? null : Number(r.qtyText.replace(",", ".")), unit: r.unit, hotspots: r.hotspots, nameEn: r.nameEn, nameIt: r.nameIt })) },
     });
     toast(t("Saved"));
     onSaved();

@@ -205,7 +205,7 @@ export function SheetView({
           onContext={openMenu}
         />
       </div>
-      {ctx && menu && (
+      {ctx && menu && menu(ctx.row).length > 0 && (
         <div className="cv-menu" role="menu" aria-label={ctx.row.code}
           style={{ left: Math.max(4, Math.min(ctx.x, window.innerWidth - 230)), top: Math.max(4, Math.min(ctx.y, window.innerHeight - 44 - 38 * menu(ctx.row).length)) }}
           onContextMenu={(e) => e.preventDefault()}>
