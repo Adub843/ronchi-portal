@@ -132,6 +132,34 @@ inventory.get("/part/:code", async (c) => {
   return c.json({ item: shape(i, side, has(u, "inventory.prices")), levels: levels!.results, moves: moves!.results, holding, catalogName: name?.name_en || null });
 });
 
+/**
+ * What is behind a part's Held and On the way numbers, for the stock list: the orders holding it (only for
+ * people who may see parts orders) and the deliveries bringing it (only for people who may see shipments).
+ */
+inventory.get("/part/:code/behind", async (c) => {
+  const u = requirePerm(c, "inventory.view");
+  const pc = code(c.req.param("code"));
+  const db = c.env.DB;
+  const mayOrders = has(u, "partsorders.view"), mayShip = has(u, "shipping.view");
+  const holding = mayOrders && (await tables(db, "parts_orders", "parts_order_lines", "shipments", "shipment_lines"))
+    ? (await db.prepare(
+        `SELECT o.id, 'P-' || o.seq AS number, o.customer, o.status, ${HELD} AS qty
+           FROM parts_order_lines l JOIN parts_orders o ON o.id = l.order_id
+          WHERE o.removed_at IS NULL AND o.status IN ('ordered', 'sourcing', 'ready') AND l.part_code = ? COLLATE NOCASE AND ${HELD} > 0
+          ORDER BY o.seq LIMIT 50`,
+      ).bind(pc).all<Row>()).results
+    : [];
+  const arriving = mayShip && (await tables(db, "shipments", "shipment_lines"))
+    ? (await db.prepare(
+        `SELECT s.id, s.number, s.party, s.status, s.planned_date, SUM(MAX(l.qty - l.qty_received, 0)) AS qty
+           FROM shipment_lines l JOIN shipments s ON s.id = l.shipment_id
+          WHERE s.removed_at IS NULL AND s.direction = 'in' AND s.status NOT IN ('received', 'cancelled') AND l.part_code = ? COLLATE NOCASE
+          GROUP BY s.id HAVING qty > 0 ORDER BY COALESCE(s.planned_date, '9999') LIMIT 50`,
+      ).bind(pc).all<Row>()).results
+    : [];
+  return c.json({ holding, arriving, mayOrders, mayShip });
+});
+
 /** Statements that add `delta` to one shelf and write the ledger row. The CHECK on stock_levels refuses a shelf below zero. */
 function post(db: D1Database, m: { part_code: string; location: string; delta: number; type: string; reason?: string | null; note?: string | null; pair_id?: string | null; user: string; at: string }) {
   return [
