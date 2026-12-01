@@ -7,7 +7,7 @@ import { toCsv } from "../../../src/shared/csv";
 import { STATUS_LABELS as PO_STATUS } from "../../../src/shared/parts-orders";
 import { ACCEPT, fileProblem, fmtSize } from "../../../src/shared/files";
 import {
-  CARRIERS, carrierName, freightClass, FREIGHT_LABEL, FREIGHT_OPTIONS, guessCarrier, KIND_LABEL, KINDS, MODE_LABEL, MODES, PACKAGE_LABEL, PACKAGE_TYPES,
+  CARRIERS, carrierName, EXPORT_REASON_LABEL, EXPORT_REASONS, freightClass, INCOTERMS, FREIGHT_LABEL, FREIGHT_OPTIONS, guessCarrier, KIND_LABEL, landedCosts, KINDS, MODE_LABEL, MODES, PACKAGE_LABEL, PACKAGE_TYPES,
   packageTotals, PROBLEM_LABEL, PROBLEMS, RETURN_OUTCOME_LABEL, RETURN_OUTCOMES, SAMPLE_END_LABEL, STATUS_LABEL, statusesFor, type Direction, type Package, type Status,
 } from "../../../src/shared/shipping";
 import { api, apiForm, can, fmtDate, fmtTime, type Me } from "../api";
@@ -242,7 +242,7 @@ function takePending() {
 export function ShipmentPage({ id, me }: { id: string; me: Me }) {
   const { data, error, reload } = useLoad(() => api(`/shipping/${encodeURIComponent(id)}`), [id]);
   const [editing, setEditing] = useState(false);
-  const [doc, setDoc] = useState<null | "packing" | "bol" | "label">(null);
+  const [doc, setDoc] = useState<null | "packing" | "bol" | "label" | "invoice">(null);
   const [shipping, setShipping] = useState(false);
   if (error) return <ErrorNote error={error} />;
   if (!data) return null;
@@ -272,6 +272,7 @@ export function ShipmentPage({ id, me }: { id: string; me: Me }) {
 
   if (editing) return <ShipmentForm shipment={{ ...s, lines: data.lines }} onDone={() => { setEditing(false); reload(); }} />;
   if (doc === "label") return <QrLabel path={`/shipping/${s.id}`} title={s.number} lines={[s.party, s.machine && `Machine ${s.machine}`, s.reference, s.rma_number, data.totals.pieces > 0 && `${data.totals.pieces} pc`]} onClose={() => setDoc(null)} />;
+  if (doc === "invoice") return <CommercialInvoice data={data} edit={edit} onClose={() => setDoc(null)} />;
   if (doc) return <PrintDoc kind={doc} data={data} onClose={() => setDoc(null)} />;
 
   const next = out
@@ -286,6 +287,7 @@ export function ShipmentPage({ id, me }: { id: string; me: Me }) {
         {edit && next && (next[0] === "shipped" ? <button className="btn primary" onClick={() => setShipping(true)}>{next[1]}</button> : <button className="btn primary" onClick={() => step(next[0])}>{next[1]}</button>)}
         {out && <button className="btn" onClick={() => setDoc("packing")}>{t("Packing slip")}</button>}
         {out && <button className="btn" onClick={() => setDoc("bol")}>{t("Bill of lading")}</button>}
+        {out && <button className="btn" onClick={() => setDoc("invoice")}>{t("Commercial invoice")}</button>}
         <button className="btn" onClick={() => setDoc("label")}>{t("QR label")}</button>
         {customerMail && <a className="btn" href={customerMail}>{t("Email the customer")}</a>}
         {edit && <button className="btn" onClick={() => setEditing(true)}>{t("Edit")}</button>}
@@ -367,6 +369,7 @@ export function ShipmentPage({ id, me }: { id: string; me: Me }) {
           <h2 style={{ margin: 0 }}>{out ? t("What's in it") : t("What's coming, and what came in")}</h2>
           {out ? <Lines lines={data.lines} /> : <Receive s={s} lines={data.lines} edit={edit} onDone={reload} />}
         </div>
+        {!out && can(me, "inventory.prices") && <LandedCost data={data} me={me} />}
         <div className="panel stack" style={{ gridColumn: "1 / -1" }}>
           <h2 style={{ margin: 0 }}>{t("Photos and papers")}</h2>
           <p className="muted" style={{ margin: 0 }}>{out ? t("Photos of the packed crate, the signed bill of lading, proof of delivery.") : t("Packing list, bill of lading or air waybill, customs papers, photos of any damage.")}</p>
@@ -385,7 +388,7 @@ export function ShipmentPage({ id, me }: { id: string; me: Me }) {
 
 function historyText(h: { action: string; detail: any }): string {
   const what: Record<string, string> = {
-    "shipment.create": t("made this shipment"), "shipment.update": t("changed it"), "shipment.receive": t("checked items in"),
+    "shipment.create": t("made this shipment"), "shipment.update": t("changed it"), "shipment.receive": t("checked items in"), "shipment.customs": t("changed the commercial invoice"), "shipment.costs": t("changed the landed cost"), "shipment.costs_applied": t("set the part costs from the landed cost"),
     "shipment.hold": t("put an item on quality hold"), "shipment.hold_clear": t("cleared a quality hold"),
     "shipment.file.add": t("added files"), "shipment.file.remove": t("removed a file"), "shipment.remove": t("removed it"),
   };
@@ -674,6 +677,177 @@ function PrintDoc({ kind, data, onClose }: { kind: "packing" | "bol"; data: any;
         {kind === "packing" && (
           <p className="small1" style={{ marginTop: 16 }}>{data.totals.pieces ? `${data.totals.pieces} piece(s)${data.totals.weight ? `, ${data.totals.weight} lb total` : ""}. ` : ""}Questions about this shipment? Contact Ronchi America and quote {s.number}.</p>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ---- Landed cost of a delivery: shown only to people who may see stock costs ----
+
+function LandedCost({ data, me }: { data: any; me: Me }) {
+  const s = data.shipment;
+  const { data: got, error, reload } = useLoad(() => api(`/shipping/${encodeURIComponent(s.id)}/costs`), [s.id]);
+  const [f, setF] = useState<null | { freight: string; duty: string; fees: string; lines: Record<string, string> }>(null);
+  const [busy, setBusy] = useState(false);
+  if (error) return <div className="panel" style={{ gridColumn: "1 / -1" }}><ErrorNote error={error} /></div>;
+  if (!got) return null;
+  const str = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
+  const saved = got.costs;
+  const form = f ?? { freight: str(saved.freight), duty: str(saved.duty), fees: str(saved.fees), lines: Object.fromEntries(saved.lines.map((l: any) => [l.line_id, str(l.unit_cost)])) };
+  const num = (v: string | undefined) => (v === undefined || v === "" ? null : Number(v));
+  const landed = landedCosts(data.lines.map((l: any) => ({ id: l.id, qty: l.qty, unit_cost: num(form.lines[l.id]) })), (num(form.freight) ?? 0) + (num(form.duty) ?? 0) + (num(form.fees) ?? 0));
+  const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const total = data.lines.reduce((a: number, l: any) => a + (landed[l.id] ?? 0) * l.qty, 0);
+  const mayEdit = can(me, "shipping.edit");
+  const box = { padding: "6px 8px", font: "inherit", width: "100%" } as const;
+  async function save(apply: boolean) {
+    setBusy(true);
+    try {
+      if (mayEdit) await api(`/shipping/${encodeURIComponent(s.id)}/costs`, { method: "PUT", body: { freight: form.freight, duty: form.duty, fees: form.fees, lines: data.lines.map((l: any) => ({ line_id: l.id, unit_cost: form.lines[l.id] ?? "" })) } });
+      if (apply) {
+        const r = await api(`/shipping/${encodeURIComponent(s.id)}/costs/apply`, { method: "POST", body: {} });
+        toast(t("Cost each set on {n} part(s).", { n: r.updated }) + (r.notInStock ? " " + t("{n} part(s) are not in Inventory yet.", { n: r.notInStock }) : ""));
+      } else toast(t("Saved"));
+      setF(null);
+      reload();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const extra = (k: "freight" | "duty" | "fees", label: string) => (
+    <div><label htmlFor={`lc-${k}`}>{label}</label><input id={`lc-${k}`} className="panel" style={box} type="number" min="0" step="0.01" disabled={!mayEdit} value={form[k]} onChange={(e) => setF({ ...form, [k]: e.target.value })} /></div>
+  );
+  return (
+    <div className="panel stack" style={{ gridColumn: "1 / -1" }}>
+      <h2 style={{ margin: 0 }}>{t("Landed cost")}</h2>
+      <p className="muted" style={{ margin: 0 }}>{t("What each part really cost once freight, duty and fees are shared over the lines by value. Only people who may see stock costs see this.")}</p>
+      <div className="grid g3">{extra("freight", t("Freight (USD)"))}{extra("duty", t("Duty (USD)"))}{extra("fees", t("Broker and other fees (USD)"))}</div>
+      <table className="mini">
+        <thead><tr><th>{t("Part")}</th><th>{t("Qty")}</th><th>{t("Cost each (USD)")}</th><th>{t("Landed cost each")}</th></tr></thead>
+        <tbody>
+          {data.lines.map((l: any) => (
+            <tr key={l.id}>
+              <td><span className="mono">{l.part_code ?? ""}</span> {l.description}</td><td>{l.qty}</td>
+              <td><input className="panel" style={box} type="number" min="0" step="0.01" disabled={!mayEdit} value={form.lines[l.id] ?? ""} onChange={(e) => setF({ ...form, lines: { ...form.lines, [l.id]: e.target.value } })} aria-label={t("Cost each (USD)")} /></td>
+              <td>{landed[l.id] === null || landed[l.id] === undefined ? "–" : money(landed[l.id]!)}</td>
+            </tr>
+          ))}
+          <tr><td colSpan={3} style={{ textAlign: "right" }}><b>{t("Total landed cost")}</b></td><td><b>{money(total)}</b></td></tr>
+        </tbody>
+      </table>
+      <div className="row">
+        {mayEdit && <button className="btn primary" onClick={() => save(false)} disabled={busy}>{t("Save")}</button>}
+        {can(me, "inventory.edit") && <button className="btn" onClick={() => save(true)} disabled={busy}>{t("Save and set as the cost each in Inventory")}</button>}
+        {saved.applied_at && <span className="muted small1">{t("Part costs last set from this delivery")}: {fmtTime(saved.applied_at)}</span>}
+      </div>
+    </div>
+  );
+}
+
+// ---- Commercial invoice: the customs paper for a shipment that leaves the country (English, like the other papers) ----
+
+/**
+ * Tariff code, country of origin and value for each packing line, then the printout.
+ * The values are money: the portal sends them only to people who may see parts order prices, so
+ * for everyone else the value boxes and the value columns are simply not there.
+ */
+function CommercialInvoice({ data, edit, onClose }: { data: any; edit: boolean; onClose: () => void }) {
+  const s = data.shipment;
+  const { data: got, error } = useLoad(() => api(`/shipping/${encodeURIComponent(s.id)}/customs`), [s.id]);
+  const [f, setF] = useState<null | { incoterm: string; reason: string; lines: Record<string, { hs_code: string; origin: string; unit_value: string }> }>(null);
+  const [busy, setBusy] = useState(false);
+  if (error) return <ErrorNote error={error} />;
+  if (!got) return null;
+  const mayPrice: boolean = got.mayPrice;
+  const form = f ?? {
+    incoterm: got.customs.incoterm ?? "", reason: got.customs.reason ?? "",
+    lines: Object.fromEntries(data.lines.map((l: any) => {
+      const c = got.customs.lines.find((x: any) => x.line_id === l.id);
+      const v = c?.unit_value ?? got.suggested[l.id];
+      return [l.id, { hs_code: c?.hs_code ?? "", origin: c?.origin ?? "", unit_value: v === null || v === undefined ? "" : String(v) }];
+    })),
+  };
+  const ln = (id: string) => form.lines[id] ?? { hs_code: "", origin: "", unit_value: "" };
+  const setLine = (id: string, k: "hs_code" | "origin" | "unit_value", v: string) => setF({ ...form, lines: { ...form.lines, [id]: { ...ln(id), [k]: v } } });
+  async function save() {
+    setBusy(true);
+    try {
+      await api(`/shipping/${encodeURIComponent(s.id)}/customs`, { method: "PUT", body: { incoterm: form.incoterm || null, reason: form.reason || null, lines: data.lines.map((l: any) => ({ line_id: l.id, ...ln(l.id) })) } });
+      toast(t("Saved"));
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const value = (id: string) => (ln(id).unit_value === "" ? null : Number(ln(id).unit_value));
+  const total = data.lines.reduce((a: number, l: any) => a + (value(l.id) ?? 0) * l.qty, 0);
+  const carrier = s.carrier === "other" ? s.carrier_other ?? "" : carrierName(s.carrier);
+  const box = { padding: "6px 8px", font: "inherit", width: "100%" } as const;
+  return (
+    <div className="printdoc">
+      <div className="row noprint" style={{ marginBottom: 12 }}>
+        <button className="btn primary" onClick={() => window.print()}>{t("Print or save as PDF")}</button>
+        {edit && <button className="btn" onClick={save} disabled={busy}>{t("Save")}</button>}
+        <button className="btn" onClick={onClose}>{t("Close")}</button>
+      </div>
+      <div className="panel stack noprint" style={{ marginBottom: 16 }}>
+        <h2 style={{ margin: 0 }}>{t("Commercial invoice details")}</h2>
+        <p className="muted" style={{ margin: 0 }}>{mayPrice ? t("Fill in the tariff code, country of origin and value for each line, save, then print.") : t("Fill in the tariff code and country of origin for each line and save. The values are filled in and printed by someone who may see prices.")}</p>
+        <div className="grid g2">
+          <div><label htmlFor="ci-inco">{t("Terms of sale (Incoterm)")}</label><select id="ci-inco" className="panel" style={box} disabled={!edit} value={form.incoterm} onChange={(e) => setF({ ...form, incoterm: e.target.value })}><option value="">–</option>{INCOTERMS.map((x) => <option key={x}>{x}</option>)}</select></div>
+          <div><label htmlFor="ci-reason">{t("Reason for export")}</label><select id="ci-reason" className="panel" style={box} disabled={!edit} value={form.reason} onChange={(e) => setF({ ...form, reason: e.target.value })}><option value="">–</option>{EXPORT_REASONS.map((x) => <option key={x} value={x}>{t(EXPORT_REASON_LABEL[x])}</option>)}</select></div>
+        </div>
+        <table className="mini">
+          <thead><tr><th>{t("Part")}</th><th>{t("Qty")}</th><th>{t("Tariff (HS) code")}</th><th>{t("Country of origin")}</th>{mayPrice && <th>{t("Value each (USD)")}</th>}</tr></thead>
+          <tbody>
+            {data.lines.map((l: any) => (
+              <tr key={l.id}>
+                <td><span className="mono">{l.part_code ?? ""}</span> {l.description}</td><td>{l.qty}</td>
+                <td><input className="panel mono" style={box} disabled={!edit} value={ln(l.id).hs_code} onChange={(e) => setLine(l.id, "hs_code", e.target.value)} placeholder="8422.90.9195" aria-label={t("Tariff (HS) code")} /></td>
+                <td><input className="panel" style={box} disabled={!edit} value={ln(l.id).origin} onChange={(e) => setLine(l.id, "origin", e.target.value)} placeholder="Italy" aria-label={t("Country of origin")} /></td>
+                {mayPrice && <td><input className="panel" style={box} type="number" min="0" step="0.01" disabled={!edit} value={ln(l.id).unit_value} onChange={(e) => setLine(l.id, "unit_value", e.target.value)} aria-label={t("Value each (USD)")} /></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="paper">
+        <div className="row" style={{ alignItems: "flex-start" }}>
+          <img src={logoUrl} alt="Ronchi" style={{ height: 40 }} />
+          <span className="spacer" />
+          <div style={{ textAlign: "right" }}>
+            <h1 style={{ margin: 0 }}>Commercial invoice</h1>
+            <div className="mono">{s.number}</div>
+            <div>Date: {s.shipped_date ?? today()}</div>
+          </div>
+        </div>
+        <div className="grid g2" style={{ marginTop: 16 }}>
+          <div><b>Exporter / shipper</b><div style={{ whiteSpace: "pre-wrap" }}>{s.origin ?? "Ronchi America"}</div></div>
+          <div><b>Consignee / ship to</b><div>{s.party}</div><div style={{ whiteSpace: "pre-wrap" }}>{s.address ?? ""}</div>{(s.contact_name || s.contact_phone) && <div>Attn: {[s.contact_name, s.contact_phone].filter(Boolean).join(", ")}</div>}</div>
+        </div>
+        <div className="row" style={{ marginTop: 12, gap: 24 }}>
+          {s.reference && <span>Customer PO / reference: <b>{s.reference}</b></span>}
+          {form.incoterm && <span>Terms of sale: <b>{form.incoterm}</b></span>}
+          {form.reason && <span>Reason for export: <b>{EXPORT_REASON_LABEL[form.reason as keyof typeof EXPORT_REASON_LABEL]}</b></span>}
+          {carrier && <span>Carrier: <b>{carrier}</b></span>}
+          {s.tracking && <span>Tracking / AWB: <b className="mono">{s.tracking.split(/[\s,]+/).join(", ")}</b></span>}
+        </div>
+        <table className="mini" style={{ marginTop: 16 }}>
+          <thead><tr><th>#</th><th>Part number</th><th>Description</th><th>HS code</th><th>Country of origin</th><th>Qty</th>{mayPrice && <th>Value each</th>}{mayPrice && <th>Total</th>}</tr></thead>
+          <tbody>
+            {data.lines.map((l: any) => (
+              <tr key={l.id}><td>{l.line_no}</td><td className="mono">{l.part_code ?? ""}</td><td>{l.description}</td><td className="mono">{ln(l.id).hs_code}</td><td>{ln(l.id).origin}</td><td>{l.qty}</td>
+                {mayPrice && <td>{value(l.id) === null ? "" : money(value(l.id)!)}</td>}{mayPrice && <td>{value(l.id) === null ? "" : money(value(l.id)! * l.qty)}</td>}</tr>
+            ))}
+            {mayPrice && <tr><td colSpan={7} style={{ textAlign: "right" }}><b>Total value (USD)</b></td><td><b>{money(total)}</b></td></tr>}
+          </tbody>
+        </table>
+        <p className="small1" style={{ marginTop: 16 }}>{data.totals.pieces ? `${data.totals.pieces} piece(s)${data.totals.weight ? `, ${data.totals.weight} lb gross` : ""}. ` : ""}I declare that the information on this invoice is true and correct.</p>
+        <div className="grid g2 sign"><div>Signature</div><div>Name, title and date</div></div>
       </div>
     </div>
   );

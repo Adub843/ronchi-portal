@@ -360,4 +360,57 @@ describe("customer returns and samples", () => {
     expect((await m.fetch("/api/shipping?view=week")).status).toBe(400);
     expect((await m.fetch("/api/shipping?view=week&until=soon")).status).toBe(400);
   });
+
+  it("commercial invoice: codes and origin for anyone who ships, values only for people who may see prices", async () => {
+    const m = await person("scheduling"); // ships, sees no prices
+    const boss = await person("admin");
+    const r = await m.json("/api/shipping", { body: outgoing({ party: "Invoice Co" }) });
+    const id = r.data.id;
+    const [l1] = (await m.json(`/api/shipping/${id}`)).data.lines;
+    // An admin fills in everything.
+    expect((await boss.json(`/api/shipping/${id}/customs`, { method: "PUT", body: { incoterm: "dap", reason: "sale", lines: [{ line_id: l1.id, hs_code: "8422.90.9195", origin: "Italy", unit_value: 125.5 }] } })).status).toBe(200);
+    const full = (await boss.json(`/api/shipping/${id}/customs`)).data;
+    expect(full).toMatchObject({ mayPrice: true, customs: { incoterm: "DAP", reason: "sale", lines: [{ line_id: l1.id, hs_code: "8422.90.9195", origin: "Italy", unit_value: 125.5 }] } });
+    // Someone without prices sees the codes, never the value, and saving does not wipe or change it.
+    const seen = await m.fetch(`/api/shipping/${id}/customs`);
+    const text = await seen.text();
+    expect(text).not.toContain("125.5");
+    expect(JSON.parse(text)).toMatchObject({ mayPrice: false, suggested: {}, customs: { lines: [{ hs_code: "8422.90.9195", unit_value: null }] } });
+    expect((await m.json(`/api/shipping/${id}/customs`, { method: "PUT", body: { incoterm: "EXW", reason: "sale", lines: [{ line_id: l1.id, hs_code: "842290", origin: "Italy", unit_value: 1 }] } })).status).toBe(200);
+    expect((await boss.json(`/api/shipping/${id}/customs`)).data.customs).toMatchObject({ incoterm: "EXW", lines: [{ hs_code: "842290", unit_value: 125.5 }] });
+    // Checks.
+    const bad = (body: Record<string, unknown>) => boss.fetch(`/api/shipping/${id}/customs`, { method: "PUT", body });
+    expect((await bad({ lines: [{ line_id: l1.id, hs_code: "abc" }] })).status).toBe(400);
+    expect((await bad({ lines: [{ line_id: "not-a-line" }] })).status).toBe(400);
+    expect((await bad({ incoterm: "XYZ", lines: [] })).status).toBe(400);
+    expect((await bad({ lines: [{ line_id: l1.id, unit_value: -1 }] })).status).toBe(400);
+    const inc = await m.json("/api/shipping", { body: incoming() });
+    expect((await boss.fetch(`/api/shipping/${inc.data.id}/customs`, { method: "PUT", body: { lines: [] } })).status).toBe(400);
+    expect((await (await person("tech")).fetch(`/api/shipping/${id}/customs`, { method: "PUT", body: { lines: [] } })).status).toBe(403);
+  });
+
+  it("landed cost: shares freight, duty and fees over the lines by value, only for people who may see stock costs, and sets the part cost", async () => {
+    const boss = await person("admin");
+    const m = await person("scheduling"); // receives, sees no costs
+    const r = await boss.json("/api/shipping", { body: incoming({ party: "Landed Co", lines: [{ part_code: "LC-A", description: "Valve", qty: 10 }, { part_code: "LC-B", description: "Seal", qty: 100 }] }) });
+    const id = r.data.id;
+    const [a, b] = (await boss.json(`/api/shipping/${id}`)).data.lines;
+    for (const p of [`/api/shipping/${id}/costs`]) expect((await m.fetch(p)).status).toBe(403);
+    expect((await m.fetch(`/api/shipping/${id}/costs`, { method: "PUT", body: { lines: [] } })).status).toBe(403);
+    expect((await m.fetch(`/api/shipping/${id}/costs/apply`, { method: "POST", body: {} })).status).toBe(403);
+    // Valve 10 x $90 = $900, Seal 100 x $1 = $100. $200 of extras: $180 to the valves, $20 to the seals.
+    const put = await boss.json(`/api/shipping/${id}/costs`, { method: "PUT", body: { freight: 120, duty: 50, fees: 30, lines: [{ line_id: a.id, unit_cost: 90 }, { line_id: b.id, unit_cost: 1 }] } });
+    expect(put.data.lines).toEqual([{ line_id: a.id, unit_cost: 90, landed: 108 }, { line_id: b.id, unit_cost: 1, landed: 1.2 }]);
+    expect((await boss.json(`/api/shipping/${id}/costs`)).data.costs).toMatchObject({ freight: 120, duty: 50, fees: 30, applied_at: null });
+    // Only parts already in Inventory get their cost set.
+    await boss.json("/api/inventory/import", { body: { rows: [{ part_code: "LC-A", location: "LC1", qty: 1 }] } });
+    const ap = await boss.json(`/api/shipping/${id}/costs/apply`, { method: "POST", body: {} });
+    expect(ap.data).toMatchObject({ updated: 1, notInStock: 1 });
+    expect((await boss.json("/api/inventory/part/LC-A")).data.item.unit_cost).toBe(108);
+    // Checks.
+    expect((await boss.fetch(`/api/shipping/${id}/costs`, { method: "PUT", body: { freight: -1, lines: [] } })).status).toBe(400);
+    expect((await boss.fetch(`/api/shipping/${id}/costs`, { method: "PUT", body: { lines: [{ line_id: "nope", unit_cost: 1 }] } })).status).toBe(400);
+    const outId = (await boss.json("/api/shipping", { body: outgoing() })).data.id;
+    expect((await boss.fetch(`/api/shipping/${outId}/costs`, { method: "PUT", body: { lines: [] } })).status).toBe(400);
+  });
 });
