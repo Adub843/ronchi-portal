@@ -16,10 +16,16 @@ const MODULES: Record<Track, { key: string; title: string; areas: string[] }[]> 
     { key: "use", title: "Start, run and stop", areas: ["Use"] },
     { key: "format", title: "Format change", areas: ["Format change"] },
   ],
+  // The technician course ("maintenance" in the data) has the rest (Aaron, 2026-11-30: "we need to have the
+  // rest in technician training"): safety, cleaning, maintenance, installation, decommissioning, and the
+  // format change, which a technician also does.
   maintenance: [
     { key: "safety", title: "Safety devices", areas: ["Safety"] },
+    { key: "cleaning", title: "Cleaning", areas: ["Cleaning"] },
     { key: "maintenance", title: "Maintenance and part replacement", areas: ["Maintenance"] },
     { key: "format", title: "Format change", areas: ["Format change"] },
+    { key: "installation", title: "Installation", areas: ["Installation"] },
+    { key: "decommissioning", title: "Decommissioning", areas: ["Decommissioning"] },
   ],
 };
 const CHECK_SIZE = 8;

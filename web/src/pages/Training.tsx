@@ -15,7 +15,7 @@ interface Course {
   modules: { key: string; title: string; lessons: Lesson[] }[];
   check: { available: boolean; attempts: number; score: number | null; total: number | null; passedAt: string | null };
 }
-const TRACK_NAME: Record<Track, string> = { operator: "Operator course", maintenance: "Maintenance course" };
+const TRACK_NAME: Record<Track, string> = { operator: "Operator course", maintenance: "Field service engineer course" };
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : "");
 
 function Bar({ k }: { k: Course }) {
@@ -191,7 +191,7 @@ function Card({ machine, track, onOpen }: { machine: string; track: Track; onOpe
   return (
     <div className="panel tr-card">
       <h3>{t(TRACK_NAME[track])}</h3>
-      <p className="muted">{track === "operator" ? t("Starting, running and stopping the machine, and the format change.") : t("Safety devices, maintenance, part replacement, format change.")}</p>
+      <p className="muted">{track === "operator" ? t("Starting, running and stopping the machine, and the format change.") : t("Safety devices, cleaning, maintenance, part replacement, format change, installation and decommissioning.")}</p>
       <ErrorNote error={error} />
       {k && <p>{t("{m} modules, {l} lessons", { m: k.modules.length, l: k.lessons })}</p>}
       {k && <Bar k={k} />}

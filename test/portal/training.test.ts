@@ -35,7 +35,8 @@ describe("training from the manuals", () => {
     // Operator training is only the basics: running the machine and the format change (Aaron, 2026-11-30).
     expect(op.data).toMatchObject({ lessons: 1, done: 0, complete: false, check: { available: true, attempts: 0 } });
     const mt = await tech.json("/api/training/course?machine=9122MB&track=maintenance");
-    expect(mt.data.modules.map((m: any) => m.key)).toEqual(["safety", "maintenance"]);
+    // The field service engineer course has everything the operator course leaves out (Aaron, 2026-11-30).
+    expect(mt.data.modules.map((m: any) => m.key)).toEqual(["safety", "maintenance", "decommissioning"]);
     expect((await tech.fetch("/api/training/course?machine=0000XX&track=operator")).status).toBe(404);
     expect((await tech.fetch("/api/training/course?machine=9122MB&track=other")).status).toBe(400);
     expect((await tech.json("/api/training/machines?q=91")).data.machines.map((m: any) => m.serial)).toEqual(["9122MB"]);
