@@ -36,7 +36,7 @@ export class ServerConnection {
 
   _emit(type, message) {
     for (const callback of this.listeners.get(type) || []) {
-      try { callback(message); } catch (err) { console.error('A listener failed for message type:', String(type).replace(/[^\w.-]/g, '?').slice(0, 40), err); }
+      try { callback(message); } catch (err) { console.error('A connection listener failed.', err); }
     }
   }
 
