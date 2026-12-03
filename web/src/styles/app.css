@@ -543,6 +543,9 @@ span.tip{display:inline-flex}
 .sw-sub{list-style:none;margin:0;padding:0 12px 8px 40px}
 .sw-sub li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:3px 0}
 .sw-sub .sw-check{flex:1}
+.sw-sub li.sw-dir{display:block;padding:0}
+.sw-subline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:3px 0}
+.sw-sub .sw-sub{padding:0 0 4px 24px}
 .sw-path{font-size:12.5px;overflow-wrap:anywhere}
 .sw-how{margin:0}
 .sw-foot{justify-content:flex-end;gap:8px;flex-wrap:wrap;align-items:center}

@@ -16,6 +16,7 @@ import { audit } from "../lib/db";
 import { fail } from "../lib/http";
 import { importAlarms } from "./alarms";
 import { importHowtos, saveHowtoPage } from "./howtos";
+import { importFolderContents } from "./software";
 import { importManual, linkSheetModel, removeSheetModel, saveSheetFile, sheetById } from "./catalog";
 
 export const catalogLoader = new Hono<AppEnv>();
@@ -100,4 +101,9 @@ catalogLoader.post("/howtos", async (c) => {
 catalogLoader.put("/howtos/:serial/page/:page", async (c) => {
   const type = (c.req.header("content-type") ?? "").split(";")[0]!.trim();
   return c.json(await saveHowtoPage(c.env, c.req.param("serial"), c.req.param("page"), type, await c.req.arrayBuffer()));
+});
+
+/** Save what is inside the SharePoint folders kept as one line in software packages, read on the PC (routes/software.ts). */
+catalogLoader.post("/software-folders", async (c) => {
+  return c.json(await importFolderContents(c.env, await c.req.json().catch(() => null), { userId: null, ip: c.get("ip") }));
 });

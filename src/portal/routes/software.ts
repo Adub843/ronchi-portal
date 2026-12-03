@@ -14,9 +14,9 @@
 // Range requests, so a browser can resume a big download.
 import { Hono } from "hono";
 import { randomId } from "../../shared/crypto";
-import { cleanFolder, MAX_SOFTWARE_BYTES, PART_BYTES, sharePointLink, sharePointTarget, softwareFileName } from "../../shared/software";
+import { cleanFolder, cleanInnerPath, MAX_INNER_FILES, MAX_SOFTWARE_BYTES, PART_BYTES, sharePointInner, sharePointLink, sharePointTarget, softwareFileName, type InnerFile } from "../../shared/software";
 import { MACHINE_NUMBER } from "../../shared/machine-number";
-import type { AppEnv } from "../env";
+import type { AppEnv, Env } from "../env";
 import { audit, now } from "../lib/db";
 import { body, fail, mustStr, requirePerm, str } from "../lib/http";
 import { graphConfigured, sharePointDownload, sharePointFolder, type FolderFile } from "../lib/sharepoint";
@@ -24,9 +24,11 @@ import { graphConfigured, sharePointDownload, sharePointFolder, type FolderFile 
 export const software = new Hono<AppEnv>();
 
 interface PackageRow { id: string; name: string; description: string | null; legacy: number; position: number; updated_at: string; files?: number; size?: number }
-interface FileRow { id: string; package_id: string; folder: string; name: string; size: number; upload_id: string | null; ready_at: string | null; source_url?: string | null }
+interface FileRow { id: string; package_id: string; folder: string; name: string; size: number; upload_id: string | null; ready_at: string | null; source_url?: string | null; inner_files?: number | null }
 
 const key = (fileId: string) => `software/${fileId}`;
+/** The list of what is inside a SharePoint folder kept as one line. */
+const treeKey = (fileId: string) => `software-tree/${fileId}`;
 
 function shapePackage(p: PackageRow) {
   return { id: p.id, name: p.name, description: p.description ?? "", legacy: !!p.legacy, files: p.files ?? 0, size: p.size ?? 0, updated_at: p.updated_at };
@@ -94,6 +96,92 @@ software.get("/files/:id", async (c) => {
   return new Response(obj.body, { status: range ? 206 : 200, headers });
 });
 
+// ---------- Inside a SharePoint folder kept as one line (software.view) ----------
+
+/** The folder line, when what is inside it has been read. */
+async function loadListedFolder(db: D1Database, id: string): Promise<FileRow & { source_url: string }> {
+  const f = await loadFile(db, id);
+  if (!f.ready_at || !f.source_url || f.inner_files == null || !sharePointTarget(f.source_url)?.folder) fail(404, "Not found.");
+  return f as FileRow & { source_url: string };
+}
+
+/** What is inside the folder: every file with its path below the folder and its size. */
+software.get("/files/:id/tree", async (c) => {
+  requirePerm(c, "software.view");
+  const f = await loadListedFolder(c.env.DB, c.req.param("id"));
+  const obj = await c.env.FILES.get(treeKey(f.id));
+  const files = obj ? ((await obj.json()) as InnerFile[]) : [];
+  return c.json({ files }, 200, { "Cache-Control": "private, no-store" });
+});
+
+/**
+ * One file inside the folder (?path=Project/main.acd), or with &folder=1 one of its folders, which
+ * opens in SharePoint. The path must be one the list names, so this can't be pointed anywhere else.
+ */
+software.get("/files/:id/inner", async (c) => {
+  requirePerm(c, "software.view");
+  const f = await loadListedFolder(c.env.DB, c.req.param("id"));
+  const path = cleanInnerPath(c.req.query("path"));
+  if (!path) fail(404, "Not found.");
+  const wantFolder = c.req.query("folder") === "1";
+  const obj = await c.env.FILES.get(treeKey(f.id));
+  const files = obj ? ((await obj.json()) as InnerFile[]) : [];
+  const known = wantFolder ? files.some(([p]) => p.startsWith(`${path}/`)) : files.some(([p]) => p === path);
+  const at = known ? sharePointInner(f.source_url, path) : null;
+  if (!at) fail(404, "Not found.");
+  const away = (to: string) => new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "private, no-store" } });
+  if (wantFolder) return away(at.url);
+  if (graphConfigured(c.env)) {
+    const file = await sharePointDownload(c.env, at.url, c.req.header("range"), true);
+    if (file) {
+      const headers = attachmentHeaders(path.split("/").pop()!);
+      for (const h of ["content-length", "content-range"]) {
+        const v = file.headers.get(h);
+        if (v) headers[h === "content-length" ? "Content-Length" : "Content-Range"] = v;
+      }
+      return new Response(file.body, { status: file.status, headers });
+    }
+  }
+  return away(at.download);
+});
+
+/**
+ * Save what is inside folder lines, read from SharePoint on the PC:
+ * { folders: [{ id, files: [[path, size], ...] }] }. Sending a folder again replaces its list.
+ */
+export async function importFolderContents(env: Pick<Env, "DB" | "FILES">, input: unknown, by: { userId: string | null; ip?: string }) {
+  const raw = (input as { folders?: unknown })?.folders;
+  if (!Array.isArray(raw) || !raw.length) fail(400, "Send at least one folder.");
+  if (raw.length > 200) fail(400, "Up to 200 folders at a time.");
+  let saved = 0, files = 0;
+  const skipped: string[] = [];
+  for (const item of raw as { id?: unknown; files?: unknown }[]) {
+    const id = String(item?.id ?? "");
+    const row = await env.DB.prepare("SELECT f.id, f.source_url FROM software_files f JOIN software_packages p ON p.id = f.package_id WHERE f.id = ? AND f.deleted_at IS NULL AND f.ready_at IS NOT NULL AND p.archived_at IS NULL")
+      .bind(id).first<{ id: string; source_url: string | null }>();
+    // Only a folder given by its own SharePoint address can have its files reached one by one.
+    if (!row?.source_url || !sharePointInner(row.source_url, "x")) { skipped.push(id); continue; }
+    const list: InnerFile[] = [];
+    const seen = new Set<string>();
+    for (const entry of Array.isArray(item.files) ? item.files : []) {
+      const path = cleanInnerPath(Array.isArray(entry) ? entry[0] : null);
+      const size = Array.isArray(entry) ? Number(entry[1]) : NaN;
+      if (!path || seen.has(path)) continue;
+      seen.add(path);
+      list.push([path, Number.isSafeInteger(size) && size > 0 ? size : 0]);
+    }
+    if (list.length > MAX_INNER_FILES) fail(400, `A folder can list up to ${MAX_INNER_FILES} files.`);
+    list.sort((a, b) => a[0].localeCompare(b[0]));
+    await env.FILES.put(treeKey(row.id), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
+    const size = list.reduce((n, f) => n + f[1], 0);
+    await env.DB.prepare("UPDATE software_files SET inner_files = ?, size = CASE WHEN ? > 0 THEN ? ELSE size END WHERE id = ?").bind(list.length, size, size, row.id).run();
+    saved++;
+    files += list.length;
+  }
+  await audit(env.DB, { userId: by.userId, action: "software.folder.contents", detail: { folders: saved, files, skipped: skipped.length }, ip: by.ip });
+  return { saved, files, skipped };
+}
+
 /** Always a download, whatever the file is. Nothing here is ever shown or run inside the portal. */
 function attachmentHeaders(fileName: string): Record<string, string> {
   const name = softwareFileName(fileName);
@@ -127,10 +215,10 @@ software.get("/:id", async (c) => {
   requirePerm(c, "software.view");
   const p = await loadPackage(c.env.DB, c.req.param("id"));
   const { results } = await c.env.DB.prepare(
-    "SELECT id, folder, name, size, ready_at, source_url FROM software_files WHERE package_id = ? AND deleted_at IS NULL AND ready_at IS NOT NULL ORDER BY folder, name",
+    "SELECT id, folder, name, size, ready_at, source_url, inner_files FROM software_files WHERE package_id = ? AND deleted_at IS NULL AND ready_at IS NOT NULL ORDER BY folder, name",
   ).bind(p.id).all<FileRow>();
   const size = results.reduce((n, f) => n + f.size, 0);
-  return c.json({ sharepoint: graphConfigured(c.env), package: shapePackage({ ...p, files: results.length, size }), files: results.map((f) => ({ id: f.id, folder: f.folder, name: f.name, size: f.size, link: !!f.source_url, opens: !!f.source_url && !!sharePointTarget(f.source_url)?.folder })) });
+  return c.json({ sharepoint: graphConfigured(c.env), package: shapePackage({ ...p, files: results.length, size }), files: results.map((f) => ({ id: f.id, folder: f.folder, name: f.name, size: f.size, link: !!f.source_url, opens: !!f.source_url && !!sharePointTarget(f.source_url)?.folder, ...(f.source_url && f.inner_files != null && sharePointTarget(f.source_url)?.folder ? { inside: f.inner_files } : {}) })) });
 });
 
 // ---------- Packages (software.manage) ----------
@@ -318,7 +406,7 @@ software.delete("/files/:id", async (c) => {
 
 /** Take a file out of the bucket, or call off its upload if it never finished. */
 async function removeStored(bucket: R2Bucket, f: Pick<FileRow, "id" | "upload_id" | "source_url">) {
-  if (f.source_url) return; // only a link: nothing in the bucket
+  if (f.source_url) { await bucket.delete(treeKey(f.id)); return; } // only a link: at most the list of what is inside it
   if (f.upload_id) {
     await bucket.resumeMultipartUpload(key(f.id), f.upload_id).abort().catch(() => undefined);
   } else {

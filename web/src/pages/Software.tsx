@@ -1,7 +1,9 @@
 // Software downloads (Aaron, 2026-11-25), in the knowledge base (the technical reference side).
 //  - SoftwareShelf: the packages ("New laptop setup", "Allen-Bradley (legacy)") as tiles on the knowledge base page.
 //  - SoftwarePicker: the pop-up. It loads the package's list, one line per folder (and per loose file),
-//    people tick what they want and press Download: everything comes down in one go.
+//    people tick what they want and press Download: everything comes down in one go. A folder opens to
+//    show its own folders and files, as deep as they go, so one file can be taken out of a big backup
+//    without downloading all of it (Aaron, 2026-12-02).
 //  - SoftwareManage (/kb/software): where people allowed to manage software make packages and upload
 //    single installers or whole program folders. Big files go up in pieces (src/shared/software.ts).
 import { useEffect, useRef, useState } from "react";
@@ -10,10 +12,14 @@ import { api, ApiError, can, type Me } from "../api";
 import { t } from "../i18n";
 import { Empty, ErrorNote, toast, useLoad } from "../components/ui";
 import { navigate } from "../router";
-import { cleanFolder, fmtBytes, groupByFolder, type SoftwareFile } from "../../../src/shared/software";
+import { cleanFolder, filesUnder, fmtBytes, folderTree, groupByFolder, type InnerFile, type SoftwareFile, type TreeNode } from "../../../src/shared/software";
 
 interface Pkg { id: string; name: string; description: string; legacy: boolean; files: number; size: number }
-type FileRow = SoftwareFile & { url?: string; link?: boolean; opens?: boolean };
+// inside: a SharePoint folder kept as one line whose contents have been read (how many files it holds).
+// root + rel: a file found inside such a folder (the folder line's id, and the file's path below it).
+type FileRow = SoftwareFile & { url?: string; link?: boolean; opens?: boolean; inside?: number; root?: string; rel?: string };
+/** A whole folder with more files than this opens in SharePoint (one zip) instead of coming down file by file. */
+const FOLDER_AS_ONE = 20;
 /** A file's size, or "SharePoint" for a file that is only a link (its size isn't known). */
 const sizeOf = (f: { size: number; link?: boolean; opens?: boolean }) => (f.opens ? `${f.size ? `${fmtBytes(f.size)} · ` : ""}${t("opens in SharePoint")}` : f.link && !f.size ? t("on SharePoint") : fmtBytes(f.size));
 
@@ -74,7 +80,9 @@ export function SoftwareShelf({ me }: { me: Me }) {
 
 // ---------- The pop-up ----------
 
-type Line = { key: string; label: string; files: FileRow[]; size: number; folder: boolean };
+type Node = TreeNode<FileRow>;
+/** One thing to fetch: a file, or a whole folder that opens in SharePoint. */
+type Job = { label: string; bytes: number; file?: FileRow; open?: string };
 
 interface Progress { done: number; total: number; bytes: number; totalBytes: number; current: string; failed: string[]; finished: boolean; where: "folder" | "downloads" }
 
@@ -99,26 +107,77 @@ export function SoftwarePicker({ pkg, onClose }: { pkg: Pkg; onClose: () => void
   });
   const busy = () => !!progress && !progress.finished;
 
-  const files = data?.files ?? [];
-  const g = groupByFolder(files);
-  const lines: Line[] = [
-    ...g.folders.map((f) => ({ key: `d:${f.name}`, label: f.name, files: f.files, size: f.size, folder: true })),
-    ...g.loose.map((f) => ({ key: `f:${f.id}`, label: f.name, files: [f], size: f.size, folder: false })),
-  ];
+  // What has been read from inside folder lines, by the line's id. Once read, the line gives way to its files.
+  const [inner, setInner] = useState<Map<string, FileRow[]>>(new Map());
+  const [reading, setReading] = useState<Set<string>>(new Set());
+  const base = data?.files ?? [];
+  const files = base.flatMap((f) => inner.get(f.id) ?? [f]);
+  const tree = folderTree(files);
   const chosen = files.filter((f) => picked.has(f.id));
   const chosenBytes = chosen.reduce((n, f) => n + f.size, 0);
-  const state = (l: Line) => {
-    const n = l.files.filter((f) => picked.has(f.id)).length;
-    return n === 0 ? "none" : n === l.files.length ? "all" : "some";
+  const pathOf = (f: FileRow) => [f.folder, f.name].filter(Boolean).join("/");
+  const state = (list: FileRow[]) => {
+    const n = list.filter((f) => picked.has(f.id)).length;
+    return n === 0 ? "none" : n === list.length ? "all" : "some";
   };
   const toggle = (ids: string[], on: boolean) => setPicked((p) => {
     const next = new Set(p);
     for (const id of ids) on ? next.add(id) : next.delete(id);
     return next;
   });
+  const flip = (key: string) => setOpenLines((o) => { const n = new Set(o); n.has(key) ? n.delete(key) : n.add(key); return n; });
+
+  /** Open a folder line: fetch what is inside it and show it as a folder of the list. */
+  async function openFolderLine(f: FileRow) {
+    if (reading.has(f.id)) return;
+    setReading((r) => new Set(r).add(f.id));
+    try {
+      const got = (await api(`/software/files/${encodeURIComponent(f.id)}/tree`)) as { files: InnerFile[] };
+      const here = pathOf(f);
+      const rows: FileRow[] = got.files.map(([rel, size]) => {
+        const parts = rel.split("/");
+        const name = parts.pop()!;
+        return { id: `${f.id}/${rel}`, folder: [here, ...parts].join("/"), name, size, link: true, root: f.id, rel, url: `/api/software/files/${encodeURIComponent(f.id)}/inner?path=${encodeURIComponent(rel)}` };
+      });
+      if (!rows.length) return toast(t("That folder is empty."));
+      setInner((m) => new Map(m).set(f.id, rows));
+      // A ticked folder stays ticked: now as every file inside it.
+      setPicked((p) => { if (!p.has(f.id)) return p; const n = new Set(p); n.delete(f.id); for (const r of rows) n.add(r.id); return n; });
+      setOpenLines((o) => new Set(o).add(`d:${here}`));
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setReading((r) => { const n = new Set(r); n.delete(f.id); return n; });
+    }
+  }
+
+  /**
+   * What Download fetches. Files come one by one, except, while downloads go through SharePoint itself,
+   * a whole folder read from SharePoint with many files: that opens in SharePoint, where it saves as one zip.
+   */
+  function jobsFor(): Job[] {
+    const jobs: Job[] = [];
+    const one = (f: FileRow) => jobs.push({ label: pathOf(f), bytes: f.size, file: f });
+    const walk = (node: Node) => {
+      const under = filesUnder(node);
+      const root = under[0]?.root;
+      const line = root ? base.find((b) => b.id === root) : undefined;
+      if (line && !data?.sharepoint && under.length > FOLDER_AS_ONE && under.every((f) => f.root === root && picked.has(f.id)) && node.path.startsWith(pathOf(line))) {
+        const rel = node.path.slice(pathOf(line).length + 1);
+        const at = `/api/software/files/${encodeURIComponent(root!)}`;
+        jobs.push({ label: node.path, bytes: node.size, open: rel ? `${at}/inner?folder=1&path=${encodeURIComponent(rel)}` : at });
+        return;
+      }
+      node.folders.forEach(walk);
+      node.files.filter((f) => picked.has(f.id)).forEach(one);
+    };
+    walk(tree);
+    return jobs;
+  }
+  const jobs = jobsFor();
 
   async function download() {
-    if (!chosen.length) return;
+    if (!jobs.length) return;
     stop.current = false;
     let dir: any = null;
     if (canPickFolder() && chosen.some(viaPortal)) {
@@ -129,16 +188,17 @@ export function SoftwarePicker({ pkg, onClose }: { pkg: Pkg; onClose: () => void
         dir = null; // not allowed here (for example inside a preview): fall back to plain downloads
       }
     }
-    const p: Progress = { done: 0, total: chosen.length, bytes: 0, totalBytes: chosenBytes, current: "", failed: [], finished: false, where: dir ? "folder" : "downloads" };
+    const p: Progress = { done: 0, total: jobs.length, bytes: 0, totalBytes: chosenBytes, current: "", failed: [], finished: false, where: dir ? "folder" : "downloads" };
     setProgress({ ...p });
     const root = dir ? await dir.getDirectoryHandle(winName(pkg.name), { create: true }) : null;
-    for (const f of chosen) {
+    for (const job of jobs) {
       if (stop.current) break;
-      p.current = f.folder ? `${f.folder}/${f.name}` : f.name;
+      const f = job.file;
+      p.current = job.label;
       setProgress({ ...p });
       try {
         // Without the Microsoft connection, SharePoint files go through the browser and the person's own sign-in.
-        if (f.opens) { window.open(fileHref(f), "_blank", "noopener"); p.bytes += f.size; await new Promise((r) => setTimeout(r, 600)); }
+        if (!f || f.opens) { window.open(job.open ?? fileHref(f!), "_blank", "noopener"); p.bytes += job.bytes; await new Promise((r) => setTimeout(r, 600)); }
         else if (root && viaPortal(f)) await saveInto(root, f, (n) => { p.bytes += n; setProgress({ ...p }); });
         else { await clickDownload(f); p.bytes += f.size; }
       } catch {
@@ -150,6 +210,52 @@ export function SoftwarePicker({ pkg, onClose }: { pkg: Pkg; onClose: () => void
     p.finished = true;
     p.current = "";
     setProgress({ ...p });
+  }
+
+  const sizeText = (n: Node) => <>{`${nFiles(n.count)} · `}{n.size || !filesUnder(n).some((f) => f.link) ? fmtBytes(n.size) : t("on SharePoint")}</>;
+
+  /** A folder: its tick box covers everything below it, and Show files opens it one level. */
+  function folderLine(n: Node, top: boolean) {
+    const under = filesUnder(n);
+    const s = state(under);
+    const key = `d:${n.path}`;
+    const expanded = openLines.has(key);
+    return (
+      <>
+        <div className={top ? "sw-line" : "sw-subline"}>
+          <label className="sw-check">
+            <input type="checkbox" checked={s === "all"} ref={(el) => { if (el) el.indeterminate = s === "some"; }} onChange={(e) => toggle(under.map((f) => f.id), e.target.checked)} />
+            <span className="sw-ic" aria-hidden="true">📁</span>
+            <span className={top ? "sw-name" : "mono sw-path"}>{n.name}</span>
+          </label>
+          <span className="muted mono sw-size">{sizeText(n)}</span>
+          <button className="linkish small" aria-expanded={expanded} onClick={() => flip(key)}>{expanded ? t("Hide files") : t("Show files")}</button>
+        </div>
+        {expanded && (
+          <ul className="sw-sub">
+            {n.folders.map((c) => <li key={`d:${c.path}`} className="sw-dir">{folderLine(c, false)}</li>)}
+            {n.files.map((f) => <li key={f.id} className={f.inside ? "sw-dir" : ""}>{fileLine(f, false)}</li>)}
+          </ul>
+        )}
+      </>
+    );
+  }
+
+  /** A file, or a SharePoint folder kept as one line. When what is inside the folder has been read, Show files opens it. */
+  function fileLine(f: FileRow, top: boolean) {
+    const canOpen = !!f.inside;
+    const row = (
+      <>
+        <label className="sw-check">
+          <input type="checkbox" checked={picked.has(f.id)} onChange={(e) => toggle([f.id], e.target.checked)} />
+          {(top || canOpen) && <span className="sw-ic" aria-hidden="true">{f.opens ? "📁" : "📄"}</span>}
+          <span className={top ? "sw-name" : "mono sw-path"}>{f.name}</span>
+        </label>
+        <span className="muted mono sw-size">{canOpen ? `${nFiles(f.inside!)}${f.size ? ` · ${fmtBytes(f.size)}` : ""}` : sizeOf(f)}</span>
+        {canOpen && <button className="linkish small" aria-expanded={false} disabled={reading.has(f.id)} onClick={() => openFolderLine(f)}>{reading.has(f.id) ? t("Loading the file list…") : t("Show files")}</button>}
+      </>
+    );
+    return top ? <div className="sw-line">{row}</div> : canOpen ? <div className="sw-subline">{row}</div> : row;
   }
 
   const pct = progress ? Math.round((progress.totalBytes ? progress.bytes / progress.totalBytes : progress.done / progress.total) * 100) : 0;
@@ -171,47 +277,20 @@ export function SoftwarePicker({ pkg, onClose }: { pkg: Pkg; onClose: () => void
 
         {data && !progress && (
           <>
-            {!lines.length ? <Empty>{t("Nothing has been uploaded to this package yet.")}</Empty> : (
+            {!files.length ? <Empty>{t("Nothing has been uploaded to this package yet.")}</Empty> : (
               <>
                 <div className="row sw-allrow">
                   <label className="sw-check"><input type="checkbox" checked={chosen.length === files.length && files.length > 0} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < files.length; }} onChange={(e) => toggle(files.map((f) => f.id), e.target.checked)} /> <strong>{t("Select all")}</strong></label>
-                  <span className="muted small-note">{t("{n} folders and files", { n: lines.length })}{data.package.size ? ` · ${fmtBytes(data.package.size)}` : ""}</span>
+                  <span className="muted small-note">{t("{n} folders and files", { n: tree.folders.length + tree.files.length })}{data.package.size ? ` · ${fmtBytes(data.package.size)}` : ""}</span>
                 </div>
                 <ul className="sw-list">
-                  {lines.map((l) => {
-                    const s = state(l);
-                    const expanded = openLines.has(l.key);
-                    return (
-                      <li key={l.key} className={s !== "none" ? "on" : ""}>
-                        <div className="sw-line">
-                          <label className="sw-check">
-                            <input type="checkbox" checked={s === "all"} ref={(el) => { if (el) el.indeterminate = s === "some"; }} onChange={(e) => toggle(l.files.map((f) => f.id), e.target.checked)} />
-                            <span className="sw-ic" aria-hidden="true">{l.folder ? "📁" : "📄"}</span>
-                            <span className="sw-name">{l.label}</span>
-                          </label>
-                          <span className="muted mono sw-size">{!l.folder ? sizeOf(l.files[0]!) : <>{`${nFiles(l.files.length)} · `}{l.size || !l.files.some((f) => f.link) ? fmtBytes(l.size) : t("on SharePoint")}</>}</span>
-                          {l.folder && (
-                            <button className="linkish small" aria-expanded={expanded} onClick={() => setOpenLines((o) => { const n = new Set(o); expanded ? n.delete(l.key) : n.add(l.key); return n; })}>
-                              {expanded ? t("Hide files") : t("Show files")}
-                            </button>
-                          )}
-                        </div>
-                        {l.folder && expanded && (
-                          <ul className="sw-sub">
-                            {l.files.map((f) => (
-                              <li key={f.id}>
-                                <label className="sw-check"><input type="checkbox" checked={picked.has(f.id)} onChange={(e) => toggle([f.id], e.target.checked)} /> <span className="mono sw-path">{f.folder.split("/").slice(1).concat(f.name).join(" / ")}</span></label>
-                                <span className="muted mono sw-size">{sizeOf(f)}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </li>
-                    );
-                  })}
+                  {tree.folders.map((n) => <li key={`d:${n.path}`} className={state(filesUnder(n)) !== "none" ? "on" : ""}>{folderLine(n, true)}</li>)}
+                  {tree.files.map((f) => <li key={f.id} className={picked.has(f.id) ? "on" : ""}>{fileLine(f, true)}</li>)}
                 </ul>
                 <p className="muted small-note sw-how">
-                  {chosen.length > 0 && !chosen.some(viaPortal)
+                  {jobs.some((j) => j.open && !j.file)
+                    ? t("A whole folder with more than {n} files opens in SharePoint, where Download saves it as one zip. Open the folder here to take single files.", { n: FOLDER_AS_ONE })
+                    : chosen.length > 0 && !chosen.some(viaPortal)
                     ? t("These come straight from SharePoint with your own Microsoft sign-in, into your Downloads folder.")
                     : canPickFolder()
                     ? t("You choose a folder on your computer and everything is saved there, folders and all.")
