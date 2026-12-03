@@ -114,3 +114,67 @@ export function graphShareId(url: string): string {
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(url)));
   return "u!" + b64.replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
+
+// ---------- What is inside a SharePoint folder kept as one line ----------
+// A machine's backup folders (plc, HMI, a drive's project) are each one line that opens in
+// SharePoint. Their contents are read from SharePoint and kept as a list, so people can open the
+// folder in the pop-up, go as deep as it goes and take one file (Aaron, 2026-12-02).
+
+/** One file inside the folder: its path below the folder ("Project/Logic/main.acd") and its size. */
+export type InnerFile = [path: string, size: number];
+export const MAX_INNER_FILES = 20000;
+
+/** A path below a folder: / between parts, nothing that climbs out. null when it can't be used. */
+export function cleanInnerPath(value: unknown): string | null {
+  if (typeof value !== "string" || !value || value.length > 1000) return null;
+  const parts = value.split("/");
+  // eslint-disable-next-line no-control-regex
+  if (parts.length > 40 || parts.some((p) => !p || p === "." || p === ".." || p !== p.trim() || /[\u0000-\u001f\u007f\\]/.test(p))) return null;
+  return parts.join("/");
+}
+
+/**
+ * The address of a file or folder inside a SharePoint folder link, and for a file its direct
+ * download address. Only for a folder given by its own address (a sharing link can't be extended).
+ */
+export function sharePointInner(folderUrl: string, path: string): { url: string; download: string } | null {
+  const target = sharePointTarget(folderUrl);
+  const inner = cleanInnerPath(path);
+  if (!target?.folder || !inner) return null;
+  const u = new URL(target.url);
+  if (/^\/:[a-z]:\//i.test(u.pathname) || u.search) return null;
+  const full = `${decodeURIComponent(u.pathname).replace(/\/+$/, "")}/${inner}`;
+  const site = full.split("/").slice(0, 3).join("/");
+  return {
+    url: `https://${u.hostname}${full.split("/").map((s) => encodeURIComponent(s)).join("/")}`,
+    download: `https://${u.hostname}${site}/_layouts/15/download.aspx?SourceUrl=${encodeURIComponent(full)}`,
+  };
+}
+
+export interface TreeNode<F extends SoftwareFile> { name: string; path: string; folders: TreeNode<F>[]; files: F[]; count: number; size: number }
+
+/** The pop-up's folders, as deep as they go: each folder holds its own folders and files, with the count and size of everything below it. */
+export function folderTree<F extends SoftwareFile>(files: F[]): TreeNode<F> {
+  const root: TreeNode<F> = { name: "", path: "", folders: [], files: [], count: 0, size: 0 };
+  const at = new Map<string, TreeNode<F>>([["", root]]);
+  for (const f of files) {
+    let node = root;
+    let path = "";
+    for (const part of f.folder.split("/").filter(Boolean)) {
+      path = path ? `${path}/${part}` : part;
+      let next = at.get(path);
+      if (!next) { next = { name: part, path, folders: [], files: [], count: 0, size: 0 }; at.set(path, next); node.folders.push(next); }
+      node.count++; node.size += f.size;
+      node = next;
+    }
+    node.count++; node.size += f.size;
+    node.files.push(f);
+  }
+  for (const n of at.values()) { n.folders.sort((a, b) => a.name.localeCompare(b.name)); n.files.sort((a, b) => a.name.localeCompare(b.name)); }
+  return root;
+}
+
+/** Every file below a folder of the tree. */
+export function filesUnder<F extends SoftwareFile>(node: TreeNode<F>): F[] {
+  return [...node.files, ...node.folders.flatMap((n) => filesUnder(n))];
+}

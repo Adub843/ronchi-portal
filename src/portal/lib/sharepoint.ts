@@ -46,9 +46,10 @@ async function graph(env: MsEnv, path: string, init: RequestInit = {}): Promise<
  * The file's bytes from SharePoint, or null when it can't be reached (the caller then falls back
  * to sending the person to SharePoint). A Range header is passed on so big downloads can resume.
  */
-export async function sharePointDownload(env: MsEnv, sourceUrl: string, range: string | undefined): Promise<Response | null> {
+export async function sharePointDownload(env: MsEnv, sourceUrl: string, range: string | undefined, knownFile = false): Promise<Response | null> {
   const target = sharePointTarget(sourceUrl);
-  if (!target || target.folder) return null;
+  // A name with no extension reads as a folder, unless the caller knows it is a file (one named in a folder's list).
+  if (!target || (target.folder && !knownFile)) return null;
   try {
     const res = await graph(env, `/shares/${graphShareId(target.url)}/driveItem/content`, { redirect: "manual" });
     const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
