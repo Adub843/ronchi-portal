@@ -158,3 +158,11 @@ body::after{display:none}
 .lr-sign span{border-top:1px solid var(--ink);padding-top:6px;font-size:12px}
 @media (max-width:640px){.lr-lessons li{flex-wrap:wrap}.lr-title{flex:1 1 100%}.mh-links2{gap:12px}}
 @media print{header.mh{display:none!important}.lr-sheet{border:0;padding:0}}
+
+/* How to use this site */
+.sh-guide{border-top:1px solid var(--line,#e2e5ea);padding:8px 0}
+.sh-group h2+.sh-guide{border-top:0}
+.sh-guide summary{cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.sh-guide ol{margin:10px 0 6px;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+.sh-tip{margin:6px 0;padding:8px 10px;border-left:3px solid var(--accent,#c8352b);background:rgba(0,0,0,.03)}
+@media print{.sh-guide>*{display:block!important}.sh-guide summary{list-style:none}}

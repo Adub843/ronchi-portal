@@ -464,7 +464,7 @@ export const GUIDES: Guide[] = [
     summary: T("Get the installers and program folders you need in one go, instead of hunting on vendor websites.", "Obtenga de una vez los instaladores y carpetas de programas que necesita, sin buscarlos en sitios de proveedores.", "Prendi in una volta sola gli installer e le cartelle dei programmi che ti servono, senza cercarli sui siti dei fornitori."),
     steps: [
       T("Open Knowledge base and press the Software and setup files tab. Press a package such as New laptop setup.", "Abra Base de conocimientos y pulse la pestaña Software y archivos de instalación. Pulse un paquete como New laptop setup.", "Apri Base di conoscenza e premi la scheda Software e file di installazione. Premi un pacchetto come New laptop setup."),
-      T("Tick the folders or files you want. Show files lets you pick single files inside a folder.", "Marque las carpetas o archivos que quiere. Mostrar archivos le deja elegir archivos sueltos dentro de una carpeta.", "Spunta le cartelle o i file che vuoi. Mostra file ti fa scegliere singoli file dentro una cartella."),
+      T("Tick the folders or files you want. Show files opens a folder, and the folders inside it, so you can pick single files at any depth.", "Marque las carpetas o archivos que quiere. Mostrar archivos abre una carpeta, y las carpetas de dentro, para elegir archivos sueltos a cualquier nivel.", "Spunta le cartelle o i file che vuoi. Mostra file apre una cartella, e le cartelle al suo interno, così scegli singoli file a qualsiasi livello."),
       T("Press Download. On Chrome or Edge, choose a folder on your computer and everything is saved there with its folders. Otherwise each file goes to Downloads.", "Pulse Descargar. En Chrome o Edge, elija una carpeta de su computadora y todo se guarda ahí con sus carpetas. Si no, cada archivo va a Descargas.", "Premi Scarica. Su Chrome o Edge scegli una cartella del computer e tutto viene salvato lì con le sue cartelle. Altrimenti ogni file va in Download."),
     ],
     tip: T("Vendor software is licensed. Keep it on company computers and don't pass the files to customers.", "El software de proveedores tiene licencia. Manténgalo en computadoras de la empresa y no pase los archivos a clientes.", "Il software dei fornitori è sotto licenza. Tienilo sui computer aziendali e non passare i file ai clienti."),
@@ -501,6 +501,27 @@ export const GUIDES: Guide[] = [
       T("Open Machines and search by machine number, model, customer or site.", "Abra Máquinas y busque por número de máquina, modelo, cliente o sitio.", "Apri Macchine e cerca per numero macchina, modello, cliente o sito."),
       T("Press a machine to open its page.", "Pulse una máquina para abrir su página.", "Premi una macchina per aprire la sua pagina."),
       T("Use Open the SharePoint folder for its manuals and service reports.", "Use Abrir la carpeta de SharePoint para sus manuales e informes de servicio.", "Usa Apri la cartella SharePoint per manuali e rapporti di assistenza."),
+    ],
+  },
+  {
+    id: "machine-software-backups", area: "machines", needs: ["machines.view", "software.view"],
+    title: T("Get one file from a machine's software backups", "Obtener un archivo de las copias de software de una máquina", "Prendere un file dai backup software di una macchina"),
+    summary: T("Each machine's page holds its own program and HMI backups. Open the folders and take only the file you need.", "La página de cada máquina guarda sus copias de programa y HMI. Abra las carpetas y tome solo el archivo que necesita.", "La pagina di ogni macchina contiene i suoi backup di programma e HMI. Apri le cartelle e prendi solo il file che ti serve."),
+    steps: [
+      T("Open Machines, press the machine, and under Software backups press the button with its machine number.", "Abra Máquinas, pulse la máquina y, en Copias de seguridad del software, pulse el botón con su número de máquina.", "Apri Macchine, premi la macchina e, in Backup del software, premi il pulsante con il suo numero macchina."),
+      T("Press Show files on a folder such as plc. Keep pressing Show files on the folders inside to go as deep as they go.", "Pulse Mostrar archivos en una carpeta como plc. Siga pulsando Mostrar archivos en las carpetas de dentro para bajar hasta el fondo.", "Premi Mostra file su una cartella come plc. Continua a premere Mostra file sulle cartelle interne per scendere fino in fondo."),
+      T("Tick the one file or the one folder you want and press Download. The file comes from SharePoint with your own Microsoft sign-in.", "Marque el archivo o la carpeta que quiere y pulse Descargar. El archivo viene de SharePoint con su propio inicio de sesión de Microsoft.", "Spunta il file o la cartella che vuoi e premi Scarica. Il file arriva da SharePoint con il tuo accesso Microsoft."),
+    ],
+    tip: T("A whole folder with more than 20 files opens in SharePoint, where Download saves it as one zip.", "Una carpeta entera con más de 20 archivos se abre en SharePoint, donde Descargar la guarda como un solo zip.", "Un'intera cartella con più di 20 file si apre in SharePoint, dove Scarica la salva come un unico zip."),
+  },
+  {
+    id: "machine-service-history", area: "machines", needs: ["machines.view", "jobs.view"],
+    title: T("See a machine's past service", "Ver el servicio anterior de una máquina", "Vedere l'assistenza passata di una macchina"),
+    summary: T("The machine's page lists its past service projects, newest first, with a link to each project's folder.", "La página de la máquina muestra sus proyectos de servicio anteriores, del más nuevo al más antiguo, con un enlace a la carpeta de cada uno.", "La pagina della macchina elenca i progetti di assistenza passati, dal più recente, con un link alla cartella di ciascuno."),
+    steps: [
+      T("Open Machines and press the machine.", "Abra Máquinas y pulse la máquina.", "Apri Macchine e premi la macchina."),
+      T("Scroll to Service history. Each line shows the year, the project number, its title and the customer.", "Baje hasta Historial de servicio. Cada línea muestra el año, el número de proyecto, su título y el cliente.", "Scorri fino a Storico assistenza. Ogni riga mostra l'anno, il numero di progetto, il titolo e il cliente."),
+      T("Press a project number to open its folder in SharePoint, where the service reports are.", "Pulse un número de proyecto para abrir su carpeta en SharePoint, donde están los informes de servicio.", "Premi un numero di progetto per aprire la sua cartella in SharePoint, dove si trovano i rapporti di assistenza."),
     ],
   },
   {
@@ -592,6 +613,17 @@ export const GUIDES: Guide[] = [
       T("Press Manage, type its machine numbers under Machines they see, and press Save machines.", "Pulse Gestionar, escriba sus números de máquina en Máquinas que ven y pulse Guardar máquinas.", "Premi Gestisci, scrivi i numeri macchina in Macchine che vedono e premi Salva macchine."),
       T("Turn company off signs everyone at that company out until you turn it back on.", "Desactivar empresa cierra la sesión de todos en esa empresa hasta que la vuelva a activar.", "Disattiva azienda disconnette tutti in quell'azienda finché non la riattivi."),
     ],
+  },
+  {
+    id: "customer-find-machines", area: "customers", needs: ["customers.manage"],
+    title: T("Let the portal find a customer's machines", "Dejar que el portal encuentre las máquinas de un cliente", "Lasciare che il portale trovi le macchine di un cliente"),
+    summary: T("When you add a company, the portal assigns the machines whose customer name matches. You can run the match again at any time.", "Al añadir una empresa, el portal asigna las máquinas cuyo nombre de cliente coincide. Puede repetir la búsqueda cuando quiera.", "Quando aggiungi un'azienda, il portale assegna le macchine il cui nome cliente corrisponde. Puoi ripetere la ricerca in qualsiasi momento."),
+    steps: [
+      T("Open Customers and add the company. A note tells you how many machines were assigned from the machine list.", "Abra Clientes y añada la empresa. Un aviso le dice cuántas máquinas se asignaron desde la lista de máquinas.", "Apri Clienti e aggiungi l'azienda. Un avviso ti dice quante macchine sono state assegnate dall'elenco macchine."),
+      T("For a company that already exists, press Manage and then Find their machines.", "Para una empresa que ya existe, pulse Gestionar y luego Buscar sus máquinas.", "Per un'azienda già esistente, premi Gestisci e poi Trova le loro macchine."),
+      T("Read the list under Machines they see, take out any machine that is not theirs, and press Save machines.", "Lea la lista en Máquinas que ven, quite cualquier máquina que no sea suya y pulse Guardar máquinas.", "Leggi l'elenco in Macchine che vedono, togli le macchine che non sono loro e premi Salva macchine."),
+    ],
+    tip: T("The match uses the customer name on each machine. A company with a different spelling on its machines may need its numbers typed in.", "La búsqueda usa el nombre de cliente de cada máquina. Si el nombre está escrito distinto en sus máquinas, puede hacer falta escribir los números.", "La ricerca usa il nome cliente di ogni macchina. Se il nome è scritto diversamente sulle sue macchine, può servire scrivere i numeri a mano."),
   },
   {
     id: "customer-logins", area: "customers", needs: ["customers.manage", "customers.invite"],

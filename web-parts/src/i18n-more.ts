@@ -1,6 +1,11 @@
 // More Spanish and Italian for the customer site: sign-in with a username and password, alarm help and training.
 // Each row is English, Spanish, Italian. i18n-dict.ts merges them in.
 export const MORE: [string, string, string][] = [
+  ["How to use this site", "Cómo usar este sitio", "Come usare questo sito"],
+  ["Short guides for each thing you can do here. Press a guide to open its steps.", "Guías cortas para cada cosa que puede hacer aquí. Pulse una guía para abrir sus pasos.", "Guide brevi per ogni cosa che puoi fare qui. Premi una guida per aprire i passaggi."],
+  ["Open the page", "Abrir la página", "Apri la pagina"],
+  ["Print", "Imprimir", "Stampa"],
+  ["Something missing or not working? Contact Ronchi America.", "¿Falta algo o no funciona? Contacte con Ronchi America.", "Manca qualcosa o non funziona? Contatta Ronchi America."],
   ["Change password", "Cambiar contraseña", "Cambia password"],
   ["Choose a new password", "Elija una contraseña nueva", "Scegli una nuova password"],
   ["Choose a password", "Elija una contraseña", "Scegli una password"],

@@ -9,7 +9,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import logoUrl from "./logo.png";
 import { api } from "./api";
-import { fmtTime, t } from "./i18n";
+import { fmtTime, getLang, t } from "./i18n";
+import { HELP_GROUPS, helpFor } from "./guides";
 import { Link, navigate } from "./router";
 
 const enc = encodeURIComponent;
@@ -334,6 +335,39 @@ function Lesson({ id }: { id: string }) {
         <span className="spacer" />
         <button className={done ? "btn" : "btn primary"} onClick={async () => { await api("/training/lesson", { body: { id, done: !done } }); reload(); }}>{done ? t("Mark as not read") : t("Mark as read")}</button>
       </div>
+    </>
+  );
+}
+
+// ---------- How to use this site ----------
+
+/** Portal training for customers: one short guide per job, only the ones this person can do. */
+export function SiteHelp({ who }: { who: { buyer: boolean; alarms: boolean; training: boolean } }) {
+  const lang = getLang();
+  const guides = helpFor(who);
+  return (
+    <>
+      <Head title={t("How to use this site")} sub={t("Short guides for each thing you can do here. Press a guide to open its steps.")}>
+        <button className="btn no-print" onClick={() => window.print()}>{t("Print")}</button>
+      </Head>
+      {HELP_GROUPS.map((g) => {
+        const mine = guides.filter((x) => x.group === g.id);
+        if (!mine.length) return null;
+        return (
+          <section key={g.id} className="panel stack sh-group">
+            <h2>{g.title[lang]}</h2>
+            {mine.map((x) => (
+              <details key={x.id} className="sh-guide">
+                <summary><b>{x.title[lang]}</b><span className="muted">{x.summary[lang]}</span></summary>
+                <ol>{x.steps.map((s, i) => <li key={i}>{s[lang]}</li>)}</ol>
+                {x.tip && <p className="sh-tip">{x.tip[lang]}</p>}
+                {x.open && <p className="no-print"><Link to={x.open} className="btn small">{t("Open the page")}</Link></p>}
+              </details>
+            ))}
+          </section>
+        );
+      })}
+      <p className="muted">{t("Something missing or not working? Contact Ronchi America.")}</p>
     </>
   );
 }

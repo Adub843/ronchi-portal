@@ -20,7 +20,7 @@ import logoUrl from "./logo.png";
 import { api, type Me } from "./api";
 import { fmtTime, getLang, LANGS, setLang, t, useLang } from "./i18n";
 import { Link, navigate, usePath } from "./router";
-import { AlarmHelp, AlarmPage, Training } from "./Learn";
+import { AlarmHelp, AlarmPage, SiteHelp, Training } from "./Learn";
 import type { TreeSheet } from "../../web/catalog/CatalogTree";
 import { CatalogBrowse, Crumbs, levelFrom, SECTION_WORD, Tile, TilePage } from "../../web/catalog/Browse";
 import { IC, TILE } from "../../web/catalog/icons";
@@ -139,6 +139,7 @@ export function App() {
   else if (route === "/lists") page = <Lists />;
   else if (route === "/quotes") page = <Quotes />;
   else if (route === "/account") page = <Account me={me} onSignOut={refresh} />;
+  else if (route === "/help") page = <SiteHelp who={{ buyer: me.role === "buyer", alarms: !!me.modules?.alarms, training: !!me.modules?.training }} />;
   else if (parts[0] === "alarms" && me.modules?.alarms) page = parts[1] && parts[2] ? <AlarmPage key={route} serial={parts[1].toUpperCase()} code={parts[2]} /> : <AlarmHelp key="alarms" path={path} />;
   else if (parts[0] === "training" && me.modules?.training) page = <Training rest={parts.slice(1)} />;
   else page = <Home />;
@@ -204,6 +205,7 @@ function TopBar({ me, cartCount, route, lang }: { me: Me; cartCount: number; rou
               <Link to="/quotes">{t("Quotes")}</Link>
               {me.modules?.alarms && <Link to="/alarms">{t("Alarm help")}</Link>}
               {me.modules?.training && <Link to="/training">{t("Training")}</Link>}
+              <Link to="/help">{t("How to use this site")}</Link>
               <Link to="/account">{t("Account")}</Link>
             </nav>
           )}
