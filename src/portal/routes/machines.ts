@@ -57,6 +57,16 @@ machines.get("/:id", async (c) => {
   const service = has(u, "jobs.view")
     ? (await db.prepare("SELECT id, customer, project_no, year, title, reports, sharepoint_url FROM service_history WHERE instr(machines, ?) > 0 ORDER BY year IS NULL, year DESC, project_no DESC LIMIT 200").bind(` ${machineKey(serial)} `).all()).results
     : null;
+  // The written service reports for this machine: those that name it, and those filed under one of
+  // its service projects.
+  const projectNos = (service ?? []).map((r) => (r as { project_no: string | null }).project_no).filter((x): x is string => !!x).slice(0, 80);
+  const serviceReports = has(u, "jobs.view")
+    ? (await db.prepare(
+        `SELECT id, project_no, year, requested, performed, follow_up, sharepoint_url FROM service_reports
+          WHERE instr(machines, ?) > 0${projectNos.length ? ` OR (machines = '' AND project_no IN (${projectNos.map(() => "?").join(",")}))` : ""}
+          ORDER BY year IS NULL, year DESC, project_no DESC LIMIT 200`,
+      ).bind(` ${machineKey(serial)} `, ...projectNos).all()).results
+    : null;
   // This machine's own software backups (a software package that carries its number), for people who may download software.
   const software = has(u, "software.view")
     ? (await db.prepare(
@@ -65,7 +75,7 @@ machines.get("/:id", async (c) => {
           WHERE p.machine = ? AND p.archived_at IS NULL GROUP BY p.id`,
       ).bind(serial.toUpperCase()).all()).results
     : null;
-  return c.json({ machine: m, boards: boards.results, orders, jobs, notes, catalog, partsOrders, service, software });
+  return c.json({ machine: m, boards: boards.results, orders, jobs, notes, catalog, partsOrders, service, serviceReports, software });
 });
 
 /** A machine number without its type letters: 4005MB and #4005 are the same machine. */
@@ -217,3 +227,50 @@ machines.post("/service-history/import", async (c) => {
   await audit(c.env.DB, { userId: u.id, action: "machine.service_history.import", targetType: "machine", detail: { sent: stmts.length, added: after - before }, ip: c.get("ip") });
   return c.json({ added: after - before, updated: stmts.length - (after - before), total: after });
 });
+
+/**
+ * Bring in the written part of past service reports: what was asked, what was done and what is
+ * left to do. Sending the same workbook again updates it. Text that carries a money amount is
+ * refused, because service reports here never show amounts.
+ */
+machines.post("/service-reports/import", async (c) => {
+  requirePerm(c, "machines.add");
+  const u = requirePerm(c, "machines.edit");
+  return c.json(await importServiceReports(c.env.DB, await body(c), { userId: u.id, ip: c.get("ip") }));
+});
+
+/** The import itself, shared by the route above and the PC loader (routes/catalog-loader.ts). */
+export async function importServiceReports(db: D1Database, b: Record<string, unknown> | null, who: { userId: string | null; ip: string }) {
+  if (!b || !Array.isArray(b.rows) || !b.rows.length) fail(400, "There is nothing to import.");
+  if (b.rows.length > 200) fail(400, "Import up to 200 service reports at a time.");
+  const t = now();
+  const put = db.prepare(
+    `INSERT INTO service_reports (id, project_no, year, machines, requested, performed, follow_up, sharepoint_url, created_at) VALUES (?,?,?,?,?,?,?,?,?)
+     ON CONFLICT(sharepoint_url) DO UPDATE SET project_no = excluded.project_no, year = excluded.year, machines = excluded.machines,
+       requested = excluded.requested, performed = excluded.performed, follow_up = excluded.follow_up`,
+  );
+  const text = (v: unknown, i: number): string => {
+    const s = typeof v === "string" ? v.trim().slice(0, 20000) : "";
+    if (/[$€£]\s?\d|\d\s?(?:USD|EUR|dollars)\b/i.test(s)) fail(400, `Row ${i + 1}: the text carries a money amount. Take it out and send it again.`);
+    return s;
+  };
+  const stmts = (b.rows as unknown[]).map((raw, i) => {
+    if (!raw || typeof raw !== "object") fail(400, `Row ${i + 1} is not a service report.`);
+    const r = raw as Record<string, unknown>;
+    const url = mustStr(r.url, 1000, "SharePoint link");
+    if (!/^https:\/\/[a-z0-9-]+\.sharepoint\.com\//i.test(url)) fail(400, `Row ${i + 1}: the SharePoint link must start with https://<company>.sharepoint.com/`);
+    const year = typeof r.year === "number" && r.year >= 1990 && r.year <= 2100 ? Math.round(r.year) : null;
+    const keys = (Array.isArray(r.machines) ? r.machines : [])
+      .filter((x): x is string => typeof x === "string" && MACHINE_NUMBER.test(x.trim()))
+      .map(machineKey);
+    const machinesText = keys.length ? ` ${[...new Set(keys)].slice(0, 20).join(" ")} ` : "";
+    const requested = text(r.requested, i), performed = text(r.performed, i), followUp = text(r.follow_up, i);
+    if (!requested && !performed && !followUp) fail(400, `Row ${i + 1}: the report has no text.`);
+    return put.bind(randomId(), str(r.project_no, 40), year, machinesText, requested, performed, followUp, url, t);
+  });
+  const before = (await db.prepare("SELECT COUNT(*) AS n FROM service_reports").first<{ n: number }>())?.n ?? 0;
+  for (let i = 0; i < stmts.length; i += 25) await db.batch(stmts.slice(i, i + 25));
+  const after = (await db.prepare("SELECT COUNT(*) AS n FROM service_reports").first<{ n: number }>())?.n ?? 0;
+  await audit(db, { userId: who.userId, action: "machine.service_reports.import", targetType: "machine", detail: { sent: stmts.length, added: after - before }, ip: who.ip });
+  return { added: after - before, updated: stmts.length - (after - before), total: after };
+}

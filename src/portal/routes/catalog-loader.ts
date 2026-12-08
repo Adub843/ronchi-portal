@@ -9,6 +9,7 @@
 // save what it read from a machine's own manual (parts lists and one picture per drawing), for the
 // machines whose manual nobody has imported by hand (Aaron, 2026-11-26: "you take the manual and
 // build a 3d rendering off of that for all the machine that dont have one").
+import { importServiceReports } from "./machines";
 import { Hono } from "hono";
 import { sameText, sha256Hex } from "../../shared/crypto";
 import type { AppEnv } from "../env";
@@ -101,6 +102,11 @@ catalogLoader.post("/howtos", async (c) => {
 catalogLoader.put("/howtos/:serial/page/:page", async (c) => {
   const type = (c.req.header("content-type") ?? "").split(";")[0]!.trim();
   return c.json(await saveHowtoPage(c.env, c.req.param("serial"), c.req.param("page"), type, await c.req.arrayBuffer()));
+});
+
+/** Save the written part of past service reports read from the SharePoint workbooks (routes/machines.ts). */
+catalogLoader.post("/service-reports", async (c) => {
+  return c.json(await importServiceReports(c.env.DB, await c.req.json().catch(() => null), { userId: null, ip: c.get("ip") }));
 });
 
 /** Save what is inside the SharePoint folders kept as one line in software packages, read on the PC (routes/software.ts). */

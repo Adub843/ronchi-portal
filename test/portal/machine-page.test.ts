@@ -62,6 +62,32 @@ describe("the machine page", () => {
     expect((await tech.json("/api/machines/service-history/import", { body: { rows } })).status).toBe(403);
   });
 
+  it("shows the written service reports on the machine's page, by machine number or by its service project, and refuses money amounts", async () => {
+    const admin = await person("admin");
+    const n = 7000 + Math.floor(Math.random() * 999);
+    const add = await admin.json("/api/machines", { body: { serial: `${n}TP` } });
+    const id = add.data.id ?? add.data.machine?.id;
+    const base = "https://ronchiam.sharepoint.com/sites/SERVICE/Shared%20Documents/Service%20Projects%20Completed/Acme";
+    const proj = `24-${n}-S1`;
+    await admin.json("/api/machines/service-history/import", { body: { rows: [{ customer: "Acme", project_no: proj, year: 2024, title: `${proj} - #${n}`, machines: [String(n)], reports: 1, url: `${base}/${n}-p` }] } });
+    const rows = [
+      { project_no: `25-${n}-W1`, year: 2025, machines: [`${n}TP`], requested: "Capper will not home", performed: "Homed spindle 3 from the HMI.", follow_up: "", url: `${base}/${n}-r1.xlsx` },
+      { project_no: proj, year: 2024, machines: [], requested: "", performed: "Replaced the slip ring.", follow_up: "Order a spare.", url: `${base}/${n}-r2.xlsx` },
+      { project_no: "24-0000-S9", year: 2024, machines: ["9997"], requested: "Other machine", performed: "x", follow_up: "", url: `${base}/${n}-r3.xlsx` },
+    ];
+    const first = await admin.json("/api/machines/service-reports/import", { body: { rows } });
+    expect(first.status).toBe(200);
+    expect(first.data.added).toBe(3);
+    expect((await admin.json("/api/machines/service-reports/import", { body: { rows } })).data.added).toBe(0);
+    const page = await admin.json(`/api/machines/${id}`);
+    expect(page.data.serviceReports.map((r: any) => r.project_no)).toEqual([`25-${n}-W1`, proj]);
+    expect(page.data.serviceReports[1].performed).toBe("Replaced the slip ring.");
+    const money = await admin.json("/api/machines/service-reports/import", { body: { rows: [{ ...rows[0], url: `${base}/${n}-r4.xlsx`, performed: "Hotel was $ 120" }] } });
+    expect(money.status).toBe(400);
+    const tech = await person("tech");
+    expect((await tech.json("/api/machines/service-reports/import", { body: { rows } })).status).toBe(403);
+  });
+
   it("shows the machine's own software backups, and keeps them off the general Software shelf", async () => {
     const admin = await person("admin");
     const serial = `${7000 + Math.floor(Math.random() * 999)}MB`;

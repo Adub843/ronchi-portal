@@ -215,6 +215,24 @@ export function MachinePage({ id, me }: { id: string; me: Me }) {
               </div>
             </div>
           )}
+          {data.serviceReports && data.serviceReports.length > 0 && (
+            <div className="panel" style={{ gridColumn: "1 / -1" }}>
+              <h2>{t("Service reports")}</h2>
+              <p className="muted">{t("What was asked, what was done and what was left to do on past service visits, from the service reports in SharePoint.")}</p>
+              {data.serviceReports.map((r: any) => (
+                <details key={r.id} style={{ marginBottom: 6 }}>
+                  <summary>
+                    <span className="muted">{r.year ?? ""}</span> {r.project_no || t("Service report")}
+                    {r.requested ? <span className="muted"> · {(String(r.requested).split("\n")[0] ?? "").slice(0, 110)}</span> : null}
+                  </summary>
+                  {r.requested && (<><h3>{t("Service requested")}</h3><p style={{ whiteSpace: "pre-wrap" }}>{r.requested}</p></>)}
+                  {r.performed && (<><h3>{t("Work performed")}</h3><p style={{ whiteSpace: "pre-wrap" }}>{r.performed}</p></>)}
+                  {r.follow_up && (<><h3>{t("Follow-up items")}</h3><p style={{ whiteSpace: "pre-wrap" }}>{r.follow_up}</p></>)}
+                  <p><a href={r.sharepoint_url} target="_blank" rel="noopener noreferrer">{t("Open the workbook in SharePoint")}</a></p>
+                </details>
+              ))}
+            </div>
+          )}
           {(data.notes || data.catalog) && (
             <div className="panel">
               {data.catalog && (
