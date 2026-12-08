@@ -236,11 +236,15 @@ machines.post("/service-history/import", async (c) => {
 machines.post("/service-reports/import", async (c) => {
   requirePerm(c, "machines.add");
   const u = requirePerm(c, "machines.edit");
-  const b = await body(c);
-  if (!Array.isArray(b.rows) || !b.rows.length) fail(400, "There is nothing to import.");
+  return c.json(await importServiceReports(c.env.DB, await body(c), { userId: u.id, ip: c.get("ip") }));
+});
+
+/** The import itself, shared by the route above and the PC loader (routes/catalog-loader.ts). */
+export async function importServiceReports(db: D1Database, b: Record<string, unknown> | null, who: { userId: string | null; ip: string }) {
+  if (!b || !Array.isArray(b.rows) || !b.rows.length) fail(400, "There is nothing to import.");
   if (b.rows.length > 200) fail(400, "Import up to 200 service reports at a time.");
   const t = now();
-  const put = c.env.DB.prepare(
+  const put = db.prepare(
     `INSERT INTO service_reports (id, project_no, year, machines, requested, performed, follow_up, sharepoint_url, created_at) VALUES (?,?,?,?,?,?,?,?,?)
      ON CONFLICT(sharepoint_url) DO UPDATE SET project_no = excluded.project_no, year = excluded.year, machines = excluded.machines,
        requested = excluded.requested, performed = excluded.performed, follow_up = excluded.follow_up`,
@@ -264,9 +268,9 @@ machines.post("/service-reports/import", async (c) => {
     if (!requested && !performed && !followUp) fail(400, `Row ${i + 1}: the report has no text.`);
     return put.bind(randomId(), str(r.project_no, 40), year, machinesText, requested, performed, followUp, url, t);
   });
-  const before = (await c.env.DB.prepare("SELECT COUNT(*) AS n FROM service_reports").first<{ n: number }>())?.n ?? 0;
-  for (let i = 0; i < stmts.length; i += 25) await c.env.DB.batch(stmts.slice(i, i + 25));
-  const after = (await c.env.DB.prepare("SELECT COUNT(*) AS n FROM service_reports").first<{ n: number }>())?.n ?? 0;
-  await audit(c.env.DB, { userId: u.id, action: "machine.service_reports.import", targetType: "machine", detail: { sent: stmts.length, added: after - before }, ip: c.get("ip") });
-  return c.json({ added: after - before, updated: stmts.length - (after - before), total: after });
-});
+  const before = (await db.prepare("SELECT COUNT(*) AS n FROM service_reports").first<{ n: number }>())?.n ?? 0;
+  for (let i = 0; i < stmts.length; i += 25) await db.batch(stmts.slice(i, i + 25));
+  const after = (await db.prepare("SELECT COUNT(*) AS n FROM service_reports").first<{ n: number }>())?.n ?? 0;
+  await audit(db, { userId: who.userId, action: "machine.service_reports.import", targetType: "machine", detail: { sent: stmts.length, added: after - before }, ip: who.ip });
+  return { added: after - before, updated: stmts.length - (after - before), total: after };
+}
