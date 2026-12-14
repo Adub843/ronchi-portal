@@ -7,9 +7,10 @@
  *
  * The two sites are shown by the main process in their own views under the tab bar; this window
  * only draws the bar and the Get remote help screen. The connection for remote help is opened
- * the first time that tab is used, and stays open after that so a request can always arrive.
+ * when the program starts and stays open, so the support code is there at all times: it shows on
+ * the Get remote help tab button whatever page is open (Aaron, 2026-12-14).
  */
-import { h, toast, modal, setChildren } from './ui.js';
+import { h, toast, modal, setChildren, formatCode } from './ui.js';
 import { applyBrand, brandMark } from './brand.js';
 import { ServerConnection } from './connection.js';
 import { HostController } from './host-controller.js';
@@ -36,19 +37,18 @@ async function start() {
   ].filter(Boolean);
   const buttons = new Map();
   let current = null;
-  let connected = false;
 
   async function show(id) {
     current = await window.ronchi.shell.show(id);
     for (const [key, button] of buttons) button.setAttribute('aria-selected', String(key === current));
     document.body.classList.toggle('site', current !== 'support');
     note.hidden = true;
-    if (current === 'support' && !connected) { connected = true; connection.connect(); }
   }
   const tabs = document.getElementById('tabs');
   for (const tab of TABS) {
     const button = h('button', { type: 'button', role: 'tab', id: `tab-${tab.id}`, class: tab.className || '', onclick: () => show(tab.id) },
-      tab.id === 'support' && h('span', { class: 'dot' }), tab.label);
+      tab.id === 'support' && h('span', { class: 'dot' }), tab.label,
+      tab.id === 'support' && h('span', { class: 'tab-code', id: 'tab-code', title: 'Your support code' }));
     buttons.set(tab.id, button);
     tabs.append(button);
   }
@@ -68,13 +68,19 @@ async function start() {
 
   // The Allow prompt and the session must be seen, whatever tab is open.
   const ui = customerView.hostUi();
-  host.setUi({ ...ui, askConsent: (request, isFirst) => { show('support'); return ui.askConsent(request, isFirst); } });
+  host.setUi({
+    ...ui,
+    askConsent: (request, isFirst) => { show('support'); return ui.askConsent(request, isFirst); },
+    // The code stays on the tab button, so it can be read out from any page.
+    onChange: () => { ui.onChange(); document.getElementById('tab-code').textContent = host.code && !host.sharing ? formatCode(host.code) : ''; },
+  });
   host.onSharingChange = (sharing) => {
     buttons.get('support').classList.toggle('live', sharing);
     if (sharing) show('support');
   };
 
   await show(TABS[0].id);
+  connection.connect();
 }
 
 function settingsDialog(info, connection) {

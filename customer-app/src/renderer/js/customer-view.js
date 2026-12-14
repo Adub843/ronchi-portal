@@ -120,12 +120,34 @@ export class CustomerView {
         } }, icon('copy'), 'Copy'),
         h('button', { type: 'button', class: 'secondary', onclick: () => this.host.newCode().catch((e) => toast(e.message, 'error')) }, icon('refresh'), 'New code'),
       ),
+      this._theirCode(),
       h('ol', { class: 'steps' },
-        h('li', {}, h('strong', {}, 'Read this code'), ' to your Ronchi field service engineer.'),
+        h('li', {}, h('strong', {}, 'Read this code'), ' to your Ronchi field service engineer, or type the code they read to you.'),
         h('li', {}, h('strong', {}, 'Click Allow'), ' when their name appears on your screen.'),
         h('li', {}, h('strong', {}, 'Stay in control.'), ' A red bar shows the whole time, with an End session button.')),
       !this.info.inputAvailable && h('p', { class: 'hint warn' }, 'Remote control is not available on this computer, so Ronchi will be able to view only.'),
     ];
+  }
+
+  /** The other way round: Ronchi reads out a code and the customer types it here. */
+  _theirCode() {
+    const input = h('input', { type: 'text', class: 'code-input', id: 'ronchi-code', inputMode: 'numeric', autocomplete: 'off', placeholder: '000 000 000', maxLength: 11,
+      oninput: () => { input.value = input.value.replace(/[^\d ]/g, ''); button.disabled = input.value.replace(/\D/g, '').length !== 9; } });
+    const button = h('button', { type: 'submit', class: 'primary', disabled: true }, 'Connect');
+    return h('form', { class: 'their-code', onsubmit: async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      try {
+        const reply = await this.host.connectTo(input.value);
+        input.value = '';
+        toast(`Asking ${reply.peer && reply.peer.name ? reply.peer.name : 'Ronchi'}. Click Allow when their name appears.`, 'success');
+      } catch (err) {
+        toast(err.message, 'error');
+        button.disabled = input.value.replace(/\D/g, '').length !== 9;
+      }
+    } },
+      h('label', { for: 'ronchi-code' }, 'Or enter the code from Ronchi'),
+      h('div', { class: 'row center' }, input, button));
   }
 
   _session() {

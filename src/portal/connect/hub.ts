@@ -8,6 +8,11 @@
 // Two kinds of connection:
 //   host  a customer computer waiting for help. No account. It gets a random 9-digit code.
 //   tech  a signed-in field service engineer, let in with a one-minute ticket from the portal.
+//         It gets a 9-digit code of its own.
+//
+// The code works both ways (Aaron, 2026-12-14: "the code should be generated both ways so we can
+// exchange"): the engineer types the customer's code, or the customer types the engineer's code.
+// Either way the customer gets the same Allow prompt, and nothing is shared before they press it.
 //
 // Only small control messages pass through here: "this person wants to connect", "the customer
 // said yes", chat, and the handshake that lets the two computers find each other. Screen, mouse,
@@ -92,7 +97,11 @@ export class ConnectHub extends DurableObject<Env> {
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [url.pathname === "/tech" ? "tech" : "host"]);
     pair[1].serializeAttachment(att);
-    if (att.role === "tech") this.send(pair[1], "hello", { peerId: att.id, user: att.user, iceServers: STUN });
+    if (att.role === "tech") {
+      att.code = this.freeCode();
+      pair[1].serializeAttachment(att);
+      this.send(pair[1], "hello", { peerId: att.id, user: att.user, iceServers: STUN, code: att.code });
+    }
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -139,6 +148,8 @@ export class ConnectHub extends DurableObject<Env> {
         return this.newCode(ws, me);
       }
       case "host.newCode": host(); if (me.sessionId) throw new Problem("in_session", "The code cannot change during a session."); return this.newCode(ws, me);
+      case "host.connect": host(); return this.requestByHost(ws, me, msg);
+      case "tech.newCode": tech(); if (me.sessionId) throw new Problem("in_session", "The code cannot change during a session."); return this.newTechCode(ws, me);
       case "session.connect": tech(); return this.request(ws, me, msg);
       case "session.cancel": tech(); return this.cancel(me);
       case "session.consent": host(); return this.consent(ws, me, msg);
@@ -155,27 +166,69 @@ export class ConnectHub extends DurableObject<Env> {
 
   /** Give a customer computer a fresh random code. The old one stops working at once. */
   private newCode(ws: WebSocket, me: Att) {
-    const taken = new Set(this.sockets("host").map((w) => this.att(w).code));
-    let code: string;
-    do { code = randomCode(); } while (taken.has(code));
-    me.code = code;
+    me.code = this.freeCode();
     ws.serializeAttachment(me);
-    const result = { code, iceServers: STUN };
+    const result = { code: me.code, iceServers: STUN };
     this.send(ws, "host.code", result);
     return result;
   }
 
-  private async request(ws: WebSocket, me: Att, msg: Record<string, unknown>) {
-    const key = `f:${me.user!.id}`;
+  /** Give an engineer a fresh code to read to the customer. The old one stops working at once. */
+  private newTechCode(ws: WebSocket, me: Att) {
+    me.code = this.freeCode();
+    ws.serializeAttachment(me);
+    this.send(ws, "tech.code", { code: me.code });
+    return { code: me.code };
+  }
+
+  /** A code no customer computer and no engineer holds right now, so a code names one side only. */
+  private freeCode(): string {
+    const taken = new Set(this.ctx.getWebSockets().map((w) => this.att(w).code));
+    let code: string;
+    do { code = randomCode(); } while (taken.has(code));
+    return code;
+  }
+
+  /** Count a wrong code against whoever typed it, and refuse once they have typed too many. */
+  private async wrongCodes(key: string) {
     const fails = (await this.ctx.storage.get<{ n: number; until: number }>(key)) ?? { n: 0, until: 0 };
     if (fails.until > Date.now() && fails.n >= WRONG_CODES) throw new Problem("rate_limited", "Too many wrong codes. Wait a few minutes and try again.");
+    return () => this.ctx.storage.put(key, fails.until > Date.now() ? { n: fails.n + 1, until: fails.until } : { n: 1, until: Date.now() + WRONG_WINDOW * 1000 });
+  }
+
+  /** The engineer typed the customer's code. */
+  private async request(ws: WebSocket, me: Att, msg: Record<string, unknown>) {
+    const wrong = await this.wrongCodes(`f:${me.user!.id}`);
     const code = String(msg.code ?? "").replace(/\D/g, "");
     const hostWs = code.length === 9 ? this.sockets("host").find((w) => this.att(w).code === code) : undefined;
     if (!hostWs) {
-      await this.ctx.storage.put(key, fails.until > Date.now() ? { n: fails.n + 1, until: fails.until } : { n: 1, until: Date.now() + WRONG_WINDOW * 1000 });
+      await wrong();
       throw new Problem("bad_code", "No computer is waiting with that code. Check the code with the customer.");
     }
     if (me.sessionId) throw new Problem("in_session", "You are already in a session. End it before starting another.");
+    const s = await this.ask(hostWs, ws, me);
+    return { sessionId: s.id, host: s.device };
+  }
+
+  /** The customer typed the engineer's code. The customer still gets the Allow prompt. */
+  private async requestByHost(hostWs: WebSocket, me: Att, msg: Record<string, unknown>) {
+    const wrong = await this.wrongCodes(`f:ip:${me.ip}`);
+    const code = String(msg.code ?? "").replace(/\D/g, "");
+    const techWs = code.length === 9 ? this.sockets("tech").find((w) => this.att(w).code === code) : undefined;
+    if (!techWs) {
+      await wrong();
+      throw new Problem("bad_code", "Nobody at Ronchi is waiting with that code. Check the code with your field service engineer.");
+    }
+    const techAtt = this.att(techWs);
+    if (techAtt.sessionId) throw new Problem("busy", "That field service engineer is in another session. Ask them for a new code when they are free.");
+    const s = await this.ask(hostWs, techWs, techAtt);
+    // The engineer's page shows who it is waiting for, as if they had typed the code themselves.
+    this.send(techWs, "session.asked", { sessionId: s.id, host: s.device });
+    return { sessionId: s.id, peer: { name: techAtt.user!.name } };
+  }
+
+  /** Put the engineer in front of the customer: the customer's program shows the Allow prompt. */
+  private async ask(hostWs: WebSocket, ws: WebSocket, me: Att): Promise<Session> {
     const hostAtt = this.att(hostWs);
     const all = await this.all();
     let s = hostAtt.sessionId ? all.get(hostAtt.sessionId) : undefined;
@@ -191,7 +244,7 @@ export class ConnectHub extends DurableObject<Env> {
     await this.save(s);
     await this.setAlarm();
     this.send(hostWs, "session.request", { sessionId: s.id, peer: this.peer(me), timeoutSeconds: CONSENT_SECONDS });
-    return { sessionId: s.id, host: s.device };
+    return s;
   }
 
   private async cancel(me: Att) {
@@ -227,7 +280,7 @@ export class ConnectHub extends DurableObject<Env> {
     delete s.pending[peerId];
     await this.save(s);
     const w = this.byId(peerId);
-    if (w) { const a = this.att(w); a.sessionId = null; w.serializeAttachment(a); this.send(w, "session.denied", { sessionId: s.id, reason }); }
+    if (w) { const a = this.att(w); a.sessionId = null; w.serializeAttachment(a); this.send(w, "session.denied", { sessionId: s.id, reason }); this.newTechCode(w, a); }
     this.sendTo(s.hostId, "session.requestClosed", { sessionId: s.id, peerId, reason });
     await this.endIfEmpty(s, "no_technician");
   }
@@ -296,7 +349,7 @@ export class ConnectHub extends DurableObject<Env> {
     if (entry) entry.leftAt = iso();
     await this.save(s);
     const w = this.byId(me.id);
-    if (w) { me.sessionId = null; w.serializeAttachment(me); }
+    if (w) { me.sessionId = null; w.serializeAttachment(me); this.newTechCode(w, me); }
     const event = { sessionId: s.id, peerId: me.id, name: me.user!.name, reason };
     this.sendTo(s.hostId, "session.techLeft", event);
     for (const id of Object.keys(s.techs)) this.sendTo(id, "session.peerLeft", event);
@@ -333,6 +386,7 @@ export class ConnectHub extends DurableObject<Env> {
       if (!w) return;
       const a = this.att(w); a.sessionId = null; w.serializeAttachment(a);
       this.send(w, type, { sessionId: s.id, reason: type === "session.denied" ? "ended" : reason });
+      if (a.role === "tech") this.newTechCode(w, a);
     };
     for (const id of Object.keys(s.pending)) free(id, "session.denied");
     for (const id of Object.keys(s.techs)) free(id, "session.ended");

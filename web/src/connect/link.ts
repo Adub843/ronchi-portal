@@ -17,6 +17,8 @@ export class Hub {
   private closed = false;
   iceServers: RTCIceServer[] = [];
   peerId = "";
+  /** This person's own 9-digit code, which a customer can type into their Ronchi program. */
+  code = "";
 
   on(type: string, fn: Listener): () => void {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
@@ -32,7 +34,7 @@ export class Hub {
     this.ws = ws;
     ws.onmessage = (e) => this.onMessage(e.data);
     await new Promise<void>((resolve, reject) => {
-      const off = this.on("hello", (m) => { off(); this.peerId = m.peerId; this.iceServers = m.iceServers ?? []; resolve(); });
+      const off = this.on("hello", (m) => { off(); this.peerId = m.peerId; this.iceServers = m.iceServers ?? []; this.code = m.code ?? ""; resolve(); });
       ws.onerror = () => reject(new Error("Could not reach Ronchi Connect."));
       ws.onclose = () => { reject(new Error("Could not reach Ronchi Connect.")); this.lost(); };
     });

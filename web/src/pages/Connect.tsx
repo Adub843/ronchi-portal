@@ -28,13 +28,17 @@ export function Connect({ me }: { me: Me }) {
   const [waitingFor, setWaitingFor] = useState("");
   const [started, setStarted] = useState<Started | null>(null);
   const [round, setRound] = useState(0);
+  const [myCode, setMyCode] = useState("");
 
   useEffect(() => {
     const hub = new Hub();
     hubRef.current = hub;
     let gone = false;
-    hub.open().then(() => { if (!gone) setReady(true); }).catch((e) => { if (!gone) setError(e instanceof Error ? e.message : String(e)); });
+    hub.open().then(() => { if (!gone) { setMyCode(hub.code); setReady(true); } }).catch((e) => { if (!gone) setError(e instanceof Error ? e.message : String(e)); });
     const offs = [
+      hub.on("tech.code", (m) => setMyCode(m.code)),
+      // The customer typed this person's code into their program: wait for their Allow like any request.
+      hub.on("session.asked", (m) => { setWaitingFor(m.host?.deviceName ?? ""); setPhase("asking"); }),
       hub.on("session.started", (m) => { setStarted(m as Started); setPhase("live"); }),
       hub.on("session.denied", (m) => { setPhase("idle"); toast(t(DENY_WORDS[m.reason] ?? "The customer did not allow the connection.")); }),
       hub.on("close", () => { setReady(false); setPhase("idle"); setStarted(null); setError(t("The connection to Ronchi Connect was lost.") + " " + t("Reload the page to connect again.")); }),
@@ -52,6 +56,7 @@ export function Connect({ me }: { me: Me }) {
     } catch (err) { setError(err instanceof Error ? t(err.message) : String(err)); }
   }
   const digits = code.replace(/\D/g, "");
+  const spaced = (c: string) => (c.length === 9 ? `${c.slice(0, 3)} ${c.slice(3, 6)} ${c.slice(6)}` : c);
 
   if (phase === "live" && started) {
     return <Session hub={hubRef.current!} me={me} started={started} onEnded={(reason) => { setStarted(null); setPhase("idle"); setCode(""); setRound(round + 1); toast(t(END_WORDS[reason] ?? "The session ended.")); }} />;
@@ -67,6 +72,16 @@ export function Connect({ me }: { me: Me }) {
           <button className="btn" onClick={() => { void hubRef.current!.request("session.cancel").catch(() => undefined); setPhase("idle"); }}>{t("Cancel")}</button>
         </div>
       ) : (
+        <div className="rc-codes">
+        <div className="card rc-code rc-mine">
+          <label>{t("Your support code")}</label>
+          <div className="rc-code-box rc-code-own mono" aria-live="polite">{myCode ? spaced(myCode) : "··· ··· ···"}</div>
+          <div className="rc-code-row">
+            <button type="button" className="btn" disabled={!myCode} onClick={() => { void navigator.clipboard.writeText(spaced(myCode)).then(() => toast(t("Code copied.")), () => toast(t("Your browser blocked the clipboard."))); }}>{t("Copy")}</button>
+            <button type="button" className="btn" disabled={!ready} onClick={() => { void hubRef.current!.request("tech.newCode").catch((err) => setError(err instanceof Error ? t(err.message) : String(err))); }}>{t("New code")}</button>
+          </div>
+          <p className="muted">{t("Or read this code to the customer. They type it under Get remote help in their Ronchi program, then press Allow.")}</p>
+        </div>
         <form className="card rc-code" onSubmit={ask}>
           <label htmlFor="rc-code">{t("Customer's support code")}</label>
           <input id="rc-code" className="rc-code-box mono" inputMode="numeric" autoComplete="off" placeholder="000 000 000" maxLength={11} value={code}
@@ -74,6 +89,7 @@ export function Connect({ me }: { me: Me }) {
           <button className="btn primary" disabled={!ready || digits.length !== 9}>{t("Connect")}</button>
           <p className="muted">{ready ? t("Ask the customer to open their Ronchi program, press Get remote help and read you the 9-digit code.") : error ? "" : t("Connecting to Ronchi Connect...")}</p>
         </form>
+        </div>
       )}
       <History key={round} />
     </section>
