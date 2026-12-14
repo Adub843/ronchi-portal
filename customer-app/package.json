@@ -1,7 +1,7 @@
 {
   "name": "ronchi-customer-portal",
   "productName": "Ronchi Portal",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Ronchi Portal for customers: parts lookup, help center, alarm help, training and remote support",
   "author": "Ronchi America",
   "private": true,

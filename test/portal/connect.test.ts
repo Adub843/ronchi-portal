@@ -48,7 +48,7 @@ async function staff(role: Parameters<typeof person>[0] = "tech") {
   expect(res.status).toBe(101);
   const s = new Sock(res.webSocket!);
   const hello = await s.next("hello");
-  return { p, s, peerId: hello.peerId as string, ticket: t.data.ticket as string };
+  return { p, s, peerId: hello.peerId as string, ticket: t.data.ticket as string, code: hello.code as string };
 }
 
 describe("Ronchi Connect", () => {
@@ -106,6 +106,38 @@ describe("Ronchi Connect", () => {
     expect(hist.data.sessions[0]).toMatchObject({ device_name: "Line 3 HMI", machine: "4071MB", end_reason: "customer_ended", notes: "Reset the capper drive.", allowed: { control: false, files: false } });
     expect(hist.data.sessions[0].chat[0].text).toBe("I can see the screen.");
     expect(hist.data.sessions[0].people[0].leftAt).toBeTruthy();
+  });
+
+  it("works the other way too: the customer types the engineer's code, and still has to press Allow", async () => {
+    const h = await host("Capper HMI");
+    const t = await staff();
+    expect(t.code).toMatch(/^\d{9}$/);
+    expect(t.code).not.toBe(h.code);
+    // Only a customer computer may use an engineer's code, and a customer's own code is not one.
+    expect((await t.s.ask("host.connect", { code: t.code })).error.code).toBe("not_allowed");
+    expect((await h.s.ask("host.connect", { code: h.code })).error.code).toBe("bad_code");
+    const asked = await h.s.ask("host.connect", { code: `${t.code.slice(0, 3)} ${t.code.slice(3, 6)} ${t.code.slice(6)}` });
+    expect(asked.ok).toBe(true);
+    expect(asked.peer.name).toBeTruthy();
+    expect(await t.s.next("session.asked")).toMatchObject({ host: { deviceName: "Capper HMI" } });
+    // The customer gets the same Allow prompt, and nothing passes before they answer it.
+    const req = await h.s.next("session.request");
+    expect(req.peer.peerId).toBe(t.peerId);
+    expect((await t.s.ask("signal", { data: { sdp: "x" } })).error.code).toBe("no_session");
+    await h.s.ask("session.consent", { peerId: t.peerId, accept: true, permissions: { control: false, files: false } });
+    expect(await t.s.next("session.started")).toMatchObject({ host: { deviceName: "Capper HMI" }, permissions: { control: false, files: false } });
+    // While in a session the engineer's code is not open to a second customer.
+    const other = await host("Other PC");
+    expect((await other.s.ask("host.connect", { code: t.code })).error.code).toBe("busy");
+    // After the session both sides get a fresh code and the used ones stop working.
+    await t.s.ask("session.leave");
+    const fresh = await t.s.next("tech.code");
+    expect(fresh.code).not.toBe(t.code);
+    expect((await other.s.ask("host.connect", { code: t.code })).error.code).toBe("bad_code");
+    // The engineer can ask for a new code at any time.
+    const again = await t.s.ask("tech.newCode");
+    expect(again.code).toMatch(/^\d{9}$/);
+    expect(again.code).not.toBe(fresh.code);
   });
 
   it("keeps no record and connects nothing when the customer says no", async () => {

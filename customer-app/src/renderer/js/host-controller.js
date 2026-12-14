@@ -102,6 +102,11 @@ export class HostController {
     await this.conn.request('host.newCode');
   }
 
+  /** The customer typed the code their field service engineer read out. The Allow prompt still follows. */
+  async connectTo(code) {
+    return this.conn.request('host.connect', { code });
+  }
+
   // ------------------------------------------------------------------ consent
 
   async _onRequest(message) {

@@ -867,6 +867,11 @@ nav.side .menu-pop{min-width:200px}
 .rc-code{display:grid;gap:10px;max-width:420px;padding:18px}
 .rc-code label{font-weight:600}
 .rc-code-box{font-size:28px;letter-spacing:.12em;text-align:center;padding:10px}
+.rc-codes{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch}
+.rc-codes .rc-code{flex:1 1 320px}
+.rc-code-own{font-weight:700;border:1px dashed var(--line,#c9ccd6);border-radius:8px;user-select:all}
+.rc-code-row{display:flex;gap:8px}
+.rc-code-row .btn{flex:1}
 .rc-wait{max-width:420px;padding:18px}
 .rc-history{margin-top:28px}
 .rc-history table{width:100%;border-collapse:collapse;font-size:14px}

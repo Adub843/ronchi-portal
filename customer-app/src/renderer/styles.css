@@ -291,3 +291,10 @@ body.session-fullscreen .console-view, body.session-fullscreen .remote-session {
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* The code from Ronchi, typed by the customer (the code works both ways). */
+.their-code { display: grid; gap: 8px; width: 100%; margin-top: 6px; }
+.their-code label { color: var(--muted); font-size: 14px; }
+.their-code .code-input { height: 52px; font-size: 24px !important; }
+.tab-code { margin-left: 8px; font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: 0.04em; }
+.tab-code:empty { display: none; }
