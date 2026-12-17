@@ -1,5 +1,6 @@
 // The catalog a customer sees: their machines, each machine's drawings and parts, search and
 // where-used. Every route goes through lib/access.ts, so a company only ever reaches its own machines.
+import { highestMachineFirst } from "../../shared/machine-number";
 import { cleanPartCode } from "../../shared/catalog/model";
 import { Hono } from "hono";
 import type { PartsApp } from "../env";
@@ -15,7 +16,7 @@ catalog.get("/machines", async (c) => {
             (SELECT COUNT(*) FROM sheets s WHERE s.serial = cm.serial) AS sheets,
             (SELECT COUNT(*) FROM sheets s WHERE s.serial = cm.serial AND s.model_size IS NOT NULL) AS models
        FROM company_machines cm LEFT JOIN machines m ON m.serial = cm.serial
-      WHERE cm.company_id = ? ORDER BY cm.serial`,
+      WHERE cm.company_id = ? ORDER BY ${highestMachineFirst("cm.serial")}`,
   ).bind(u.companyId).all();
   return c.json({ machines: results });
 });
@@ -102,7 +103,7 @@ catalog.get("/search", async (c) => {
        JOIN companies co ON co.id = cm.company_id
        LEFT JOIN machines m ON m.serial = cm.serial
       WHERE cm.company_id = ? AND (cm.serial LIKE ? ESCAPE '\\' OR m.model LIKE ? ESCAPE '\\' OR cm.label LIKE ? ESCAPE '\\' OR co.name LIKE ? ESCAPE '\\')
-      ORDER BY cm.serial LIMIT 200`,
+      ORDER BY ${highestMachineFirst("cm.serial")} LIMIT 200`,
   ).bind(u.companyId, like, like, like, like).all();
   return c.json({ results, machines });
 });

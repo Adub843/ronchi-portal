@@ -5,6 +5,7 @@
 // site (Worker ronchi-parts) through lib/parts-site.ts. Publish sends only catalog data: the
 // machine number and model, drawing titles, part codes, names and quantities. Never customer
 // names, sites, staff notes, or anything else from portal-db.
+import { highestMachineFirst } from "../../shared/machine-number";
 import { Hono } from "hono";
 import { randomId } from "../../shared/crypto";
 import { cleanPartCode, SECTIONS } from "../../shared/catalog/model";
@@ -159,7 +160,7 @@ catalog.get("/machines", async (c) => {
             (SELECT COUNT(*) FROM catalog_sheets s WHERE s.machine_id = m.id) AS sheets,
             (SELECT COUNT(*) FROM catalog_sheets s WHERE s.machine_id = m.id AND s.model_size IS NOT NULL) AS models,
             (SELECT MAX(updated_at) FROM catalog_sheets s WHERE s.machine_id = m.id) AS updated_at
-       FROM machines m ORDER BY m.serial`,
+       FROM machines m ORDER BY ${highestMachineFirst("m.serial")}`,
   ).all();
   return c.json({ machines: results, partsSite: partsSiteReady(c.env) });
 });

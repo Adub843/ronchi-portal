@@ -1,6 +1,7 @@
 // Customer parts logins and their quote requests, managed from the staff portal.
 // The data lives on the customer parts site (parts-db); every call here goes through the
 // one-way door in lib/parts-site.ts. Nothing about customers' logins is kept in portal-db.
+import { highestMachineFirst } from "../../shared/machine-number";
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { audit } from "../lib/db";
@@ -27,7 +28,7 @@ customers.get("/", async (c) => {
  */
 async function machinesOf(db: D1Database, name: unknown): Promise<{ serial: string; model: string | null; customer: string }[]> {
   if (typeof name !== "string" || !name.trim()) return [];
-  const { results } = await db.prepare("SELECT serial, model, customer FROM machines WHERE customer IS NOT NULL AND customer <> '' ORDER BY serial")
+  const { results } = await db.prepare(`SELECT serial, model, customer FROM machines WHERE customer IS NOT NULL AND customer <> '' ORDER BY ${highestMachineFirst("serial")}`)
     .all<{ serial: string; model: string | null; customer: string }>();
   return results.filter((m) => sameCustomer(name, m.customer)).slice(0, 500);
 }

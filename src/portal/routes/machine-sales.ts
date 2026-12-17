@@ -9,6 +9,7 @@
 //
 // Quotes (src/shared/machine-quotes.ts): revisions Q1, Q2 ... on a deal. Opening or building one needs
 // machinesales.prices; without it a person only sees that a quote exists, its status and dates.
+import { highestMachineFirst } from "../../shared/machine-number";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { randomId } from "../../shared/crypto";
@@ -134,7 +135,7 @@ machineSales.get("/:id", async (c) => {
     c.env.DB.prepare("SELECT n.id, n.kind, n.body, n.created_at AS at, u.name AS who FROM machine_deal_notes n LEFT JOIN users u ON u.id = n.created_by WHERE n.deal_id = ? ORDER BY n.created_at DESC LIMIT 300").bind(id),
     c.env.DB.prepare("SELECT a.at, a.action, a.detail, u.name AS who FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.target_type = 'machine_deal' AND a.target_id = ? ORDER BY a.at DESC LIMIT 200").bind(id),
     // The customer's machines already in the field, for people who may see Machines.
-    c.env.DB.prepare("SELECT id, serial, model, site FROM machines WHERE customer = ? COLLATE NOCASE ORDER BY serial LIMIT 100").bind(has(u, "machines.view") ? d.customer : ""),
+    c.env.DB.prepare(`SELECT id, serial, model, site FROM machines WHERE customer = ? COLLATE NOCASE ORDER BY ${highestMachineFirst("serial")} LIMIT 100`).bind(has(u, "machines.view") ? d.customer : ""),
     c.env.DB.prepare("SELECT * FROM machine_quotes WHERE deal_id = ? AND removed_at IS NULL ORDER BY rev DESC").bind(id),
     c.env.DB.prepare("SELECT id, kind, label, due, done, pct, amount, invoice_no FROM machine_deal_milestones WHERE deal_id = ? ORDER BY kind, line_no").bind(id),
   ]);

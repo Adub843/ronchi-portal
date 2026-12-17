@@ -3,7 +3,7 @@
 import { Hono } from "hono";
 import { randomId } from "../../shared/crypto";
 import { parseCsv } from "../../shared/change-parts";
-import { MACHINE_NUMBER } from "../../shared/machine-number";
+import { MACHINE_NUMBER, highestMachineFirst } from "../../shared/machine-number";
 import type { AppEnv } from "../env";
 import { audit, now } from "../lib/db";
 import { body, fail, mustStr, requirePerm, str, has } from "../lib/http";
@@ -18,7 +18,7 @@ machines.get("/", async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT id, serial, model, customer, site, updated_at FROM machines
       WHERE ? = '' OR serial LIKE ? ESCAPE '\\' OR model LIKE ? ESCAPE '\\' OR customer LIKE ? ESCAPE '\\' OR site LIKE ? ESCAPE '\\'
-      ORDER BY serial LIMIT 5000`,
+      ORDER BY ${highestMachineFirst("serial")} LIMIT 5000`,
   ).bind(q, like, like, like, like).all();
   return c.json({ machines: results });
 });

@@ -1,6 +1,7 @@
 // One search box for the whole portal (portal check, item 11): a machine, customer, order, job,
 // shipment, part or article by its number or name. Each kind is searched only for people whose
 // access shows that section, and nothing here carries money.
+import { highestMachineFirst } from "../../shared/machine-number";
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { has, requireUser } from "../lib/http";
@@ -31,7 +32,7 @@ search.get("/", async (c) => {
   };
   const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ") || null;
   await Promise.all([
-    run("machines.view", "machine", `SELECT id, serial, model, customer, site FROM machines WHERE serial ${L} OR model ${L} OR customer ${L} OR site ${L} ORDER BY serial LIMIT 6`, [like, like, like, like],
+    run("machines.view", "machine", `SELECT id, serial, model, customer, site FROM machines WHERE serial ${L} OR model ${L} OR customer ${L} OR site ${L} ORDER BY ${highestMachineFirst("serial")} LIMIT 6`, [like, like, like, like],
       (r) => ({ label: r.serial, sub: join(r.model, r.customer, r.site), to: `/machines/${r.id}` })),
     run("jobs.view", "job", `SELECT id, job_number, customer, machine FROM jobs WHERE job_number ${L} OR customer ${L} OR machine ${L} ORDER BY updated_at DESC LIMIT 6`, [like, like, like],
       (r) => ({ label: r.job_number, sub: join(r.customer, r.machine), to: `/jobs/${r.id}` })),
