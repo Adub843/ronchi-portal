@@ -5,7 +5,7 @@
 // logins, and reading quote requests. Every call needs the publish key (Authorization: Bearer ...),
 // whose SHA-256 is the ADMIN_KEY_HASH secret. With no secret set, all of /admin is switched off.
 import { Hono } from "hono";
-import { MACHINE_NUMBER } from "../../shared/machine-number";
+import { MACHINE_NUMBER, highestMachineFirst } from "../../shared/machine-number";
 import { randomId, sameText, sha256Hex } from "../../shared/crypto";
 import { cleanPartCode, SECTIONS } from "../../shared/catalog/model";
 import type { PartsApp } from "../env";
@@ -39,7 +39,7 @@ admin.get("/companies", async (c) => {
        FROM users u ORDER BY u.name`,
   ).all<{ company_id: string }>();
   const { results: machines } = await c.env.PARTS_DB.prepare(
-    "SELECT cm.company_id, cm.serial, cm.label, m.published_at FROM company_machines cm LEFT JOIN machines m ON m.serial = cm.serial ORDER BY cm.serial",
+    `SELECT cm.company_id, cm.serial, cm.label, m.published_at FROM company_machines cm LEFT JOIN machines m ON m.serial = cm.serial ORDER BY ${highestMachineFirst("cm.serial")}`,
   ).all<{ company_id: string }>();
   const { results: invites } = await c.env.PARTS_DB.prepare(
     "SELECT id, company_id, name, email, username, role, expires_at FROM invites WHERE used_at IS NULL AND user_id IS NULL AND expires_at > ? ORDER BY created_at DESC",

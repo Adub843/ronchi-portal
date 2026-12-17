@@ -1,6 +1,7 @@
 // Knowledge base (Step 2): one search box with filters, articles with separate Issue and Fix parts,
 // quick notes from the field, the Training Center documents, and the one-way Publish to the customer
 // help center. Publishing runs the customer-data scan first and never sends the machine number.
+import { highestMachineFirst } from "../../shared/machine-number";
 import { Hono, type Context } from "hono";
 import { randomId } from "../../shared/crypto";
 import {
@@ -49,7 +50,7 @@ kb.get("/", async (c) => {
     machines = (await c.env.DB.prepare(
       `SELECT serial, model, customer, site FROM machines
         WHERE lower(trim(customer)) = lower(?1) OR lower(trim(site)) = lower(?1) OR (length(?1) >= 4 AND lower(customer) LIKE lower(?2) ESCAPE '\\')
-        ORDER BY serial LIMIT 200`,
+        ORDER BY ${highestMachineFirst("serial")} LIMIT 200`,
     ).bind(words, `${words.replace(/[%_\\]/g, (m) => "\\" + m)}%`).all<typeof machines[number]>()).results;
     if (machines.length) {
       const name = (machines.find((m) => m.customer?.trim().toLowerCase() === words.toLowerCase()) ?? machines.find((m) => m.customer) ?? machines[0]!)?.customer?.trim() ?? machines[0]!.site!.trim();

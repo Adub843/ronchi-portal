@@ -159,7 +159,7 @@ describe("sign-in and roles", () => {
     await publish("2901AA");
     const alice = await customer(a);
     const list = (await alice.json("/api/machines")).data.machines;
-    expect(list.map((m: any) => [m.serial, m.sheets])).toEqual([["2901AA", 2], ["2902AA", 0]]);
+    expect(list.map((m: any) => [m.serial, m.sheets])).toEqual([["2902AA", 0], ["2901AA", 2]]);
     const bare = await alice.json("/api/machines/2902AA");
     expect(bare.status).toBe(200);
     expect(bare.data.sheets).toEqual([]);
@@ -170,10 +170,10 @@ describe("sign-in and roles", () => {
     expect((await bob.json("/api/machines")).data.machines.map((m: any) => m.serial)).toEqual(["2903BB"]);
     expect((await bob.json("/api/machines/2902AA")).status).toBe(404);
     // A machine-number search finds the company's own machines only, catalog or not.
-    expect((await alice.json("/api/search?q=290")).data.machines.map((m: any) => m.serial)).toEqual(["2901AA", "2902AA"]);
+    expect((await alice.json("/api/search?q=290")).data.machines.map((m: any) => m.serial)).toEqual(["2902AA", "2901AA"]);
     expect((await bob.json("/api/search?q=2902")).data.machines).toEqual([]);
     // Searching by company name lists that company's own machines, never another company's.
-    expect((await alice.json("/api/search?q=bottler")).data.machines.map((m: any) => m.serial)).toEqual(["2901AA", "2902AA"]);
+    expect((await alice.json("/api/search?q=bottler")).data.machines.map((m: any) => m.serial)).toEqual(["2902AA", "2901AA"]);
     expect((await bob.json("/api/search?q=bottler")).data.machines.map((m: any) => m.serial)).toEqual(["2903BB"]);
   });
 

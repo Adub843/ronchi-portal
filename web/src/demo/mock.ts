@@ -3,6 +3,7 @@
 // can be clicked through without a server. Signed in as Aaron Lewis, admin.
 import logoUrl from "../assets/ronchi-logo.png";
 import { cleanName, fileInfo, fileProblem } from "../../../src/shared/files";
+import { byHighestMachine } from "../../../src/shared/machine-number";
 import { adjustable, effective, isPermission, PERMISSION_GROUPS, PERMISSIONS, rolePermissions, ROLES, VIEW_PERMS, type AccessChanges } from "../../../src/portal/lib/roles";
 import { clean, defaults, LOCKED_RULES, publicPart, SECTIONS, type PortalSettings } from "../../../src/portal/lib/settings";
 import { CP_FIELDS, CP_SALE_FIELDS, isOpen, isSaleOpen, readOrdersCsv } from "../../../src/shared/change-parts";
@@ -534,7 +535,7 @@ function route(method: string, path: string, q: URLSearchParams, body: any): unk
   // --- machines ---
   if (path === "/machines" && method === "GET") {
     const s = (q.get("q") ?? "").toLowerCase();
-    return { machines: db.machines.filter((m) => !s || [m.serial, m.model, m.customer, m.site].some((v) => (v ?? "").toLowerCase().includes(s))).sort((a, b) => a.serial.localeCompare(b.serial)) };
+    return { machines: db.machines.filter((m) => !s || [m.serial, m.model, m.customer, m.site].some((v) => (v ?? "").toLowerCase().includes(s))).sort((a, b) => byHighestMachine(a.serial, b.serial)) };
   }
   if (path === "/machines") {
     const serial = String(body.serial ?? "").trim().toUpperCase();

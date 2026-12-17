@@ -2,6 +2,7 @@
 // is an operator course (the basics) and a technician course (the rest). A course is modules of lessons; a lesson is one of
 // that machine's how-tos (the manual's own pages). The check at the end asks about that machine's
 // alarms, with the answers taken from its alarm help. Staff only for now.
+import { highestMachineFirst } from "../../shared/machine-number";
 import { Hono, type Context } from "hono";
 import type { AppEnv, SessionUser } from "../env";
 import { now } from "../lib/db";
@@ -56,7 +57,7 @@ training.get("/machines", async (c) => {
   const q = (c.req.query("q") ?? "").trim().toUpperCase().replace(/\s+/g, "").slice(0, 20);
   const { results } = await c.env.DB.prepare(
     `SELECT h.serial, COUNT(*) AS howtos, m.id AS machine_id, m.model, m.customer FROM machine_howtos h LEFT JOIN machines m ON m.serial = h.serial COLLATE NOCASE
-     WHERE h.serial LIKE ? ESCAPE '\\' GROUP BY h.serial ORDER BY h.serial LIMIT 200`,
+     WHERE h.serial LIKE ? ESCAPE '\\' GROUP BY h.serial ORDER BY ${highestMachineFirst("h.serial")} LIMIT 200`,
   ).bind(`${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`).all<{ serial: string; howtos: number; machine_id: string | null; model: string | null; customer: string | null }>();
   return c.json({ machines: results.map((r) => ({ serial: r.serial, howtos: r.howtos, id: r.machine_id, model: r.model, customer: r.customer })) });
 });

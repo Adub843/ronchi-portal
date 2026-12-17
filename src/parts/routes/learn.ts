@@ -1,6 +1,7 @@
 // Alarm help and training for a customer's own machines. Everything here goes through two checks:
 // Ronchi America switched that part on for the person's company, and the machine is listed for
 // the company (lib/access.ts). Anything else is "Not found.", the same as a machine that doesn't exist.
+import { highestMachineFirst } from "../../shared/machine-number";
 import { Hono, type Context } from "hono";
 import { buildCheck, courseModules, PASS, type AlarmHelpRow, type LessonRow, type Track } from "../../shared/training";
 import type { Customer, PartsApp } from "../env";
@@ -24,7 +25,7 @@ learn.get("/alarms/machines", async (c) => {
   const u = requireModule(c, "alarms");
   const { results } = await c.env.PARTS_DB.prepare(
     `SELECT cm.serial, cm.label, m.model, (SELECT COUNT(*) FROM machine_alarms a WHERE a.serial = cm.serial) AS alarms
-       FROM company_machines cm LEFT JOIN machines m ON m.serial = cm.serial WHERE cm.company_id = ? ORDER BY cm.serial`,
+       FROM company_machines cm LEFT JOIN machines m ON m.serial = cm.serial WHERE cm.company_id = ? ORDER BY ${highestMachineFirst("cm.serial")}`,
   ).bind(u.companyId).all<{ serial: string; label: string | null; model: string | null; alarms: number }>();
   return c.json({ machines: results.filter((r) => r.alarms > 0) });
 });
@@ -104,7 +105,7 @@ learn.get("/training/machines", async (c) => {
   const u = requireModule(c, "training");
   const { results } = await c.env.PARTS_DB.prepare(
     `SELECT cm.serial, cm.label, m.model, (SELECT COUNT(*) FROM machine_howtos h WHERE h.serial = cm.serial) AS howtos
-       FROM company_machines cm LEFT JOIN machines m ON m.serial = cm.serial WHERE cm.company_id = ? ORDER BY cm.serial`,
+       FROM company_machines cm LEFT JOIN machines m ON m.serial = cm.serial WHERE cm.company_id = ? ORDER BY ${highestMachineFirst("cm.serial")}`,
   ).bind(u.companyId).all<{ serial: string; label: string | null; model: string | null; howtos: number }>();
   return c.json({ machines: results.filter((r) => r.howtos > 0) });
 });

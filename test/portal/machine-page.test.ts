@@ -105,4 +105,12 @@ describe("the machine page", () => {
     expect(shelf.data.packages.some((p: any) => p.id === pkg.data.id)).toBe(false);
     expect((await admin.json("/api/software", { body: { name: "x", machine: "not a machine" } })).status).toBe(400);
   });
+
+  it("lists machines by the highest machine number first, Ronchi America machines on top", async () => {
+    const admin = await person("admin");
+    for (const serial of ["7101MB", "7102TP", "RA7103", "RA7104RI", "7100"]) await admin.json("/api/machines", { body: { serial } });
+    const list = await admin.json("/api/machines");
+    const mine = list.data.machines.map((m: any) => m.serial).filter((x: string) => /^(RA)?710\d/.test(x));
+    expect(mine).toEqual(["RA7104RI", "RA7103", "7102TP", "7101MB", "7100"]);
+  });
 });
