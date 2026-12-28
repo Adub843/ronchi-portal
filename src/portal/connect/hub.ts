@@ -22,6 +22,7 @@
 // that must outlive a pause is kept on the socket (its attachment) or in this object's storage.
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../env";
+import { sessionIce, STUN } from "./relay";
 
 const CONSENT_SECONDS = 60;
 const TICKET_SECONDS = 60;
@@ -33,7 +34,6 @@ const MAX_HOSTS = 300;         // customer programs waiting at once
 const MAX_HOSTS_PER_IP = 6;
 const WRONG_CODES = 8;         // wrong codes one person may type...
 const WRONG_WINDOW = 10 * 60;  // ...in ten minutes
-export const STUN = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
 
 type Person = { id: string; name: string };
 type Device = { deviceName: string; os: string; appVersion: string };
@@ -254,6 +254,10 @@ export class ConnectHub extends DurableObject<Env> {
 
   /** The customer answered the Allow prompt. */
   private async consent(hostWs: WebSocket, me: Att, msg: Record<string, unknown>) {
+    // Fetched first: other messages can arrive while it waits, so everything below reads the state after it.
+    const asked = (await this.session(me.sessionId))?.pending[String(msg.peerId ?? "")];
+    const iceServers = msg.accept && asked ? await sessionIce(this.env) : STUN;
+    me = this.att(hostWs);
     const s = await this.session(me.sessionId);
     const peerId = String(msg.peerId ?? "");
     const waiting = s?.pending[peerId];
@@ -269,9 +273,9 @@ export class ConnectHub extends DurableObject<Env> {
     s.log.push({ userId: waiting.user.id, name: waiting.user.name, joinedAt: now, leftAt: null });
     await this.save(s);
     const peer = { peerId, ...waiting.user };
-    this.send(techWs, "session.started", { sessionId: s.id, host: s.device, permissions: s.permissions, peers: others, notes: s.notes, chat: s.chat, machine: s.machine });
+    this.send(techWs, "session.started", { sessionId: s.id, host: s.device, permissions: s.permissions, peers: others, notes: s.notes, chat: s.chat, machine: s.machine, iceServers });
     // The customer's computer starts the direct link when it sees this.
-    this.send(hostWs, "session.techJoined", { sessionId: s.id, peer });
+    this.send(hostWs, "session.techJoined", { sessionId: s.id, peer, iceServers });
     for (const id of Object.keys(s.techs)) if (id !== peerId) this.sendTo(id, "session.peerJoined", { sessionId: s.id, peer });
   }
 

@@ -1,8 +1,9 @@
 // Ronchi Connect (Aaron, 2026-11-30): a field service engineer connects to a customer's computer
 // with the customer's 9-digit code, and only after the customer presses Allow.
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../../src/portal/index";
+import { sessionIce, STUN } from "../../src/portal/connect/relay";
 import { person } from "./helpers";
 
 type Msg = Record<string, any>;
@@ -50,6 +51,48 @@ async function staff(role: Parameters<typeof person>[0] = "tech") {
   const hello = await s.next("hello");
   return { p, s, peerId: hello.peerId as string, ticket: t.data.ticket as string, code: hello.code as string };
 }
+
+const RELAY = [{ urls: ["turns:turn.cloudflare.com:443?transport=tcp"], username: "u", credential: "c" }];
+let relay: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  relay = vi.fn(async () => Response.json({ iceServers: RELAY }, { status: 201 }));
+  vi.stubGlobal("fetch", relay);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Ronchi Connect relay", () => {
+  it("gives both computers a relay pass, and only after the customer presses Allow", async () => {
+    const h = await host("Strict network PC");
+    const t = await staff();
+    await t.s.ask("session.connect", { code: h.code });
+    await h.s.next("session.request");
+    expect(relay).not.toHaveBeenCalled();
+    await h.s.ask("session.consent", { peerId: "someone-else", accept: true });
+    expect(relay).not.toHaveBeenCalled();
+    await h.s.ask("session.consent", { peerId: t.peerId, accept: true, permissions: { control: true, files: true } });
+    expect((await t.s.next("session.started")).iceServers).toEqual(RELAY);
+    expect((await h.s.next("session.techJoined")).iceServers).toEqual(RELAY);
+    expect(relay).toHaveBeenCalledTimes(1);
+    h.s.ws.close(1000, "done"); // one address may only have a few computers waiting
+  });
+
+  it("makes no pass when the customer says no", async () => {
+    const h = await host("No thanks PC");
+    const t = await staff();
+    await t.s.ask("session.connect", { code: h.code });
+    await h.s.next("session.request");
+    await h.s.ask("session.consent", { peerId: t.peerId, accept: false });
+    expect(relay).not.toHaveBeenCalled();
+    h.s.ws.close(1000, "done");
+  });
+
+  it("still tries a direct link when the relay is off or not answering", async () => {
+    expect(await sessionIce({})).toEqual(STUN);
+    expect(relay).not.toHaveBeenCalled();
+    relay.mockResolvedValueOnce(new Response("no", { status: 500 }));
+    expect(await sessionIce({ TURN_KEY_ID: "k", TURN_KEY_API_TOKEN: "t" })).toEqual(STUN);
+  });
+});
 
 describe("Ronchi Connect", () => {
   it("lets only signed-in people with the permission through the staff door", async () => {

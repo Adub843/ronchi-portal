@@ -39,7 +39,7 @@ export function Connect({ me }: { me: Me }) {
       hub.on("tech.code", (m) => setMyCode(m.code)),
       // The customer typed this person's code into their program: wait for their Allow like any request.
       hub.on("session.asked", (m) => { setWaitingFor(m.host?.deviceName ?? ""); setPhase("asking"); }),
-      hub.on("session.started", (m) => { setStarted(m as Started); setPhase("live"); }),
+      hub.on("session.started", (m) => { if (m.iceServers) hub.iceServers = m.iceServers; setStarted(m as Started); setPhase("live"); }),
       hub.on("session.denied", (m) => { setPhase("idle"); toast(t(DENY_WORDS[m.reason] ?? "The customer did not allow the connection.")); }),
       hub.on("close", () => { setReady(false); setPhase("idle"); setStarted(null); setError(t("The connection to Ronchi Connect was lost.") + " " + t("Reload the page to connect again.")); }),
     ];

@@ -28,6 +28,9 @@ export default defineConfig({
                 TEST_MIGRATIONS: await readD1Migrations("migrations/portal"),
                 TEST_PARTS_MIGRATIONS: await readD1Migrations("migrations/parts"),
                 TEST_HELP_MIGRATIONS: await readD1Migrations("migrations/help"),
+                // Made-up relay key; connect.test.ts answers for the relay.
+                TURN_KEY_ID: "test-key",
+                TURN_KEY_API_TOKEN: "test-token",
                 TEST_ADMIN_KEY,
                 TEST_ADMIN_KEY_HASH: createHash("sha256").update(TEST_ADMIN_KEY).digest("hex"),
               },
