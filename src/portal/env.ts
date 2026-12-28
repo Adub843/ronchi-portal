@@ -33,6 +33,9 @@ export interface Env {
   // SharePoint with each person's own Microsoft sign-in.
   // Ronchi Connect's meeting point (connect/hub.ts), one Durable Object for everyone.
   CONNECT?: DurableObjectNamespace;
+  // Its relay for networks that block a direct link (docs/CONNECT-RELAY.md). Both are secrets.
+  TURN_KEY_ID?: string;
+  TURN_KEY_API_TOKEN?: string;
   MS_TENANT_ID?: string;
   MS_CLIENT_ID?: string;
   MS_CLIENT_SECRET?: string;

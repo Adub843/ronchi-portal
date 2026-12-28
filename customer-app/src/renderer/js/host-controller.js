@@ -140,7 +140,7 @@ export class HostController {
 
   // ------------------------------------------------------------------ connecting a technician
 
-  async _onTechJoined({ sessionId, peer }) {
+  async _onTechJoined({ sessionId, peer, iceServers }) {
     if (!this.session) this.session = { id: sessionId, permissions: { control: false, files: false }, peers: new Map() };
     const entry = { info: peer, pc: null, control: null, files: null };
     this.session.peers.set(peer.peerId, entry);
@@ -148,7 +148,7 @@ export class HostController {
     this._changed();
     try {
       const stream = await this._ensureStream();
-      const pc = new RTCPeerConnection({ iceServers: this.iceServers });
+      const pc = new RTCPeerConnection({ iceServers: iceServers || this.iceServers });
       entry.pc = pc;
       const sender = pc.addTrack(stream.getVideoTracks()[0], stream);
       entry.sender = sender;
